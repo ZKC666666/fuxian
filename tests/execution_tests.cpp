@@ -1,7 +1,8 @@
-#include "dmf/execution_loop.hpp"
+#include "dmf/batch_plan.hpp"
 
 #include <algorithm>
 #include <iostream>
+#include <sstream>
 #include <stdexcept>
 #include <string>
 
@@ -237,6 +238,122 @@ void failedFinalMoveDoesNotStartOperation() {
           "operation did not start after observed arrival");
 }
 
+std::string planWithDetectionOutcome(const std::string& outcome) {
+    using dmf::InputRef;
+    using dmf::OperationType;
+    const dmf::BlockSpec start{
+        "start", 1, {{"detect", OperationType::Detect, {InputRef::entry(0)}, 1}},
+        {{"detect", {{"mix", {"merge", {0}}}, {"waste", {"discard", {0}}}}}}};
+    const dmf::BlockSpec merge{
+        "merge", 1,
+        {{"fresh", OperationType::Dispense, {}, 1},
+         {"mix", OperationType::Mix, {InputRef::entry(0), InputRef::output("fresh")}, 1},
+         {"send", OperationType::Waste, {InputRef::output("mix")}, 0}},
+        {}};
+    const dmf::BlockSpec discard{
+        "discard", 1, {{"send", OperationType::Waste, {InputRef::entry(0)}, 0}}, {}};
+    const dmf::Protocol protocol{"start", {{"start", start}, {"merge", merge}, {"discard", discard}}};
+    dmf::DynamicDag dag(dmf::batchPlanningProtocol(protocol));
+    dag.activateStart({1});
+    dmf::DropletPositions planned_positions{{1, {1, 4}}};
+    auto executed_positions = planned_positions;
+    const dmf::VirtualChip chip(2, 1);
+    dmf::UpperLayer upper(
+        dag, chip, {{OperationType::Detect, {3, 3, 2}},
+                    {OperationType::Dispense, {1, 1, 1}}, {OperationType::Mix, {3, 3, 3}}},
+        planned_positions, {{OperationType::Waste, {0, 8}}}, {{"fresh", {14, 4}}});
+    dmf::Router router(chip.width(), chip.height(), planned_positions, 2,
+                       dmf::CostFieldMode::WaitForLatest);
+    dmf::ExecutionLoop loop(dag, upper, router, [&](auto op) -> dmf::CompletionFeedback {
+        switch (dag.operationType(op)) {
+            case OperationType::Detect: return {{2}, std::nullopt};
+            case OperationType::Dispense: return {{3}, std::nullopt};
+            case OperationType::Mix: return {{4}, std::nullopt};
+            default: return {{}, std::nullopt};
+        }
+    });
+    const auto collect = [&](dmf::BatchPlan& plan) {
+        while (!loop.allDone() && plan.size() < 60) {
+            const auto report = loop.step();
+            check(report.activated_blocks.empty(), "planner activated a branch without feedback");
+            plan.push_back(dmf::captureBatchStep(report, dag, planned_positions));
+        }
+        check(loop.allDone(), "planner did not finish the active batch");
+    };
+    std::map<dmf::OperationInstanceId, std::string> observed_outcomes;
+    dmf::BatchPlan first;
+    first.push_back(dmf::captureBatchStep(loop.step(), dag, planned_positions));
+    bool early_release_rejected = false;
+    try {
+        dmf::releaseBatchBranches(first, protocol, dag, observed_outcomes);
+    } catch (const std::logic_error&) {
+        early_release_rejected = true;
+    }
+    check(early_release_rejected, "batch accepted an unfinished phase");
+    collect(first);
+    check(dag.blockCount() == 1 && executed_positions.count(1) == 1,
+          "planning changed the executed state or activated the suffix");
+    bool missing_feedback_rejected = false;
+    try {
+        dmf::releaseBatchBranches(first, protocol, dag, observed_outcomes);
+    } catch (const std::logic_error&) {
+        missing_feedback_rejected = true;
+    }
+    check(missing_feedback_rejected && dag.blockCount() == 1,
+          "a plan released a branch without executed detection feedback");
+    dmf::replayBatch(first, executed_positions, [&](auto op) {
+        observed_outcomes.emplace(op, outcome);
+    });
+    check(executed_positions == planned_positions, "first batch replay disagreed with its plan");
+    const auto branches = dmf::releaseBatchBranches(first, protocol, dag, observed_outcomes);
+    check(branches.size() == 1 && observed_outcomes.size() == 1,
+          "execution did not release the selected branch");
+    check(dag.blockName(branches.front()) == (outcome == "mix" ? "merge" : "discard"),
+          "execution selected the wrong branch");
+
+    dmf::BatchPlan second;
+    collect(second);
+    check(second.front().cycle == first.back().cycle + 1, "batch boundary changed the cycle count");
+    if (outcome == "mix") {
+        const auto mix = dag.operationFor(branches.front(), "mix");
+        int inputs_placed = 0, start = 0, finish = 0;
+        int module_id = 0;
+        for (const auto& step : second) {
+            for (const auto& task : step.placements) {
+                if (task.operation != mix) continue;
+                check(task.module_id > 0 && (module_id == 0 || module_id == task.module_id),
+                      "Mix inputs were not planned for the same module");
+                module_id = task.module_id;
+                ++inputs_placed;
+            }
+            if (contains(step.started, mix)) start = step.cycle;
+            if (contains(step.completed, mix)) finish = step.cycle;
+        }
+        check(inputs_placed == 2 && start > first.back().cycle && finish == start + 3,
+              "batch did not schedule, place and time its downstream Mix");
+    }
+    check(executed_positions.count(2) == 1, "suffix was executed before its plan was complete");
+    dmf::replayBatch(second, executed_positions);
+    check(executed_positions.empty() && executed_positions == planned_positions,
+          "second batch replay left unconsumed droplets");
+
+    std::ostringstream trace;
+    for (const auto& step : first) {
+        trace << step.cycle << ':';
+        for (const auto& place : step.placements) {
+            trace << place.module_id << '@' << place.target.x << ',' << place.target.y << ';';
+        }
+        for (const auto& move : step.moves) {
+            trace << move.droplet << '@' << move.from.x << ',' << move.from.y
+                  << '>' << move.to.x << ',' << move.to.y << ';';
+        }
+        for (const auto op : step.started) trace << '+' << op;
+        for (const auto op : step.completed) trace << '-' << op;
+        trace << '\n';
+    }
+    return trace.str();
+}
+
 }  // namespace
 
 int main() {
@@ -246,6 +363,8 @@ int main() {
         earlyCompletionReleasesModule();
         forcedDetourRecoversFromMovementFailure();
         failedFinalMoveDoesNotStartOperation();
+        check(planWithDetectionOutcome("mix") == planWithDetectionOutcome("waste"),
+              "first batch plan changed with a future detection result");
         std::cout << "execution tests: passed\n";
     } catch (const std::exception& error) {
         std::cerr << "execution tests: " << error.what() << '\n';

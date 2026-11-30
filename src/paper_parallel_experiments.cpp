@@ -1,3 +1,4 @@
+#include "dmf/batch_plan.hpp"
 #include "dmf/experiment_metrics.hpp"
 #include "paper_parallel_case.hpp"
 #include "paper_trial_config.hpp"
@@ -35,11 +36,15 @@ constexpr int max_steps = 1000;
 constexpr dmf::DropletId watched_droplet = 1;
 constexpr char regression_pattern[] = "WOOOOOWWW";
 
-const char* modeName(dmf::BranchActivationMode mode) {
+enum class TrialMode { Immediate, AfterBatch, StaticBatch, BatchPlan };
+enum class TrialSuite { ScenarioOne, AllScenarios, CompareTerminal, CompareBatch };
+
+const char* modeName(TrialMode mode) {
     switch (mode) {
-        case dmf::BranchActivationMode::Immediate: return "immediate";
-        case dmf::BranchActivationMode::AfterBatch: return "after_batch";
-        case dmf::BranchActivationMode::StaticBatch: return "static_batch";
+        case TrialMode::Immediate: return "immediate";
+        case TrialMode::AfterBatch: return "after_batch";
+        case TrialMode::StaticBatch: return "static_batch";
+        case TrialMode::BatchPlan: return "batch_plan";
     }
     throw std::logic_error("unknown branch mode");
 }
@@ -115,11 +120,13 @@ void writeTraceStep(std::ostream& out, const dmf::StepReport& report,
 struct TrialMilestones {
     int first_detect = 0;
     int last_detect = 0;
+    int first_terminal_dispatch = 0;
+    int first_terminal_move = 0;
     int first_output_move = 0;
     int last_output_arrival = 0;
     int completed_detections = 0;
     int output_arrivals = 0;
-    std::set<dmf::DropletId> output_droplets;
+    std::map<dmf::DropletId, dmf::OperationType> terminal_droplets;
 
     void observe(const dmf::StepReport& report, const dmf::DynamicDag& dag) {
         for (const auto op : report.completed) {
@@ -129,25 +136,33 @@ struct TrialMilestones {
             ++completed_detections;
         }
         for (const auto& task : report.routing_tasks) {
-            if (dag.operationType(task.operation) == dmf::OperationType::Output) {
-                output_droplets.insert(task.droplet);
+            const auto type = dag.operationType(task.operation);
+            if (type == dmf::OperationType::Output || type == dmf::OperationType::Waste) {
+                if (first_terminal_dispatch == 0) first_terminal_dispatch = report.step;
+                terminal_droplets.emplace(task.droplet, type);
             }
         }
-        if (first_output_move == 0) {
+        if (first_terminal_move == 0 || first_output_move == 0) {
             for (std::size_t i = 0; i < report.moves.size(); ++i) {
                 const auto& move = report.moves[i];
-                if (output_droplets.count(move.droplet) != 0 &&
-                    !(report.observed.at(i).observed == move.from)) {
+                const auto terminal = terminal_droplets.find(move.droplet);
+                if (terminal == terminal_droplets.end() ||
+                    report.observed.at(i).observed == move.from) continue;
+                if (first_terminal_move == 0) first_terminal_move = report.step;
+                if (first_output_move == 0 && terminal->second == dmf::OperationType::Output) {
                     first_output_move = report.step;
-                    break;
                 }
+                if (first_terminal_move != 0 && first_output_move != 0) break;
             }
         }
         for (const auto& arrival : report.route_arrivals) {
-            if (output_droplets.erase(arrival.droplet) != 0) {
+            const auto terminal = terminal_droplets.find(arrival.droplet);
+            if (terminal == terminal_droplets.end()) continue;
+            if (terminal->second == dmf::OperationType::Output) {
                 last_output_arrival = report.step;
                 ++output_arrivals;
             }
+            terminal_droplets.erase(terminal);
         }
     }
 };
@@ -159,17 +174,20 @@ struct TrialResult {
     std::string timeout;
     std::string failure;
     TrialMilestones milestones;
+    int replayed_batch_cycles = 0;
 };
 
 TrialResult runTrial(const ParallelCase& config, const std::vector<std::string>& outcomes,
-                     dmf::BranchActivationMode mode,
+                     TrialMode mode,
                      dmf::CostFieldMode field_mode = dmf::CostFieldMode::Asynchronous,
                      std::ostream* trace = nullptr,
                      const TrialSettings* override_settings = nullptr) {
     if (outcomes.size() != static_cast<std::size_t>(config.groups)) {
         throw std::invalid_argument("branch pattern does not match group count");
     }
-    dmf::DynamicDag dag(dmf::paper::makeProtocol(config));
+    const bool whole_batch = mode == TrialMode::BatchPlan;
+    const auto protocol = dmf::paper::makeProtocol(config);
+    dmf::DynamicDag dag(whole_batch ? dmf::batchPlanningProtocol(protocol) : protocol);
     const auto start_block = dag.activateStart({});
     if (dag.operationCount() != 4 * config.groups) {
         throw std::logic_error("wrong number of generated operations");
@@ -190,7 +208,11 @@ TrialResult runTrial(const ParallelCase& config, const std::vector<std::string>&
         settings.inlets ? *settings.inlets : sourcePorts(config));
     dmf::Router router(chip.width(), chip.height(), positions, upper.minimumSeparation(),
                        field_mode);
-    const auto feedback = feedbackFor(outcomes);
+    const auto feedback = whole_batch ? dmf::paper::planningFeedbackFor(config.groups)
+                                      : feedbackFor(outcomes);
+    auto branch_mode = dmf::BranchActivationMode::Immediate;
+    if (mode == TrialMode::AfterBatch) branch_mode = dmf::BranchActivationMode::AfterBatch;
+    if (mode == TrialMode::StaticBatch) branch_mode = dmf::BranchActivationMode::StaticBatch;
     dmf::ExecutionLoop loop(
         dag, upper, router,
         [&](int operation) {
@@ -198,7 +220,7 @@ TrialResult runTrial(const ParallelCase& config, const std::vector<std::string>&
             const auto found = feedback.find(name);
             return found == feedback.end() ? dmf::CompletionFeedback{{}, std::nullopt}
                                            : found->second;
-        }, {}, {}, mode);
+        }, {}, {}, branch_mode);
     dmf::ExperimentMetrics metrics(chip.width(), chip.height(),
                                    router.minimumSeparation());
     std::map<dmf::DropletId, dmf::Point> active_targets;
@@ -209,6 +231,15 @@ TrialResult runTrial(const ParallelCase& config, const std::vector<std::string>&
     dmf::RouteDecisionTrace decision{watched_droplet};
     TrialMilestones milestones;
     std::string failure;
+    dmf::BatchPlan plan;
+    dmf::DropletPositions executed_positions;
+    int replayed_batch_cycles = 0;
+    std::map<dmf::OperationInstanceId, int> detect_groups;
+    if (whole_batch) {
+        for (int group = 0; group < config.groups; ++group) {
+            detect_groups.emplace(dag.operationFor(start_block, detectName(group)), group);
+        }
+    }
 
     using Clock = std::chrono::steady_clock;
     for (int step = 0; step < max_steps && !loop.allDone(); ++step) {
@@ -216,6 +247,32 @@ TrialResult runTrial(const ParallelCase& config, const std::vector<std::string>&
         dmf::StepReport report;
         try {
             report = loop.step(trace ? &decision : nullptr);
+            if (whole_batch) {
+                plan.push_back(dmf::captureBatchStep(report, dag, positions));
+                report.batch_planning_microseconds =
+                    std::chrono::duration_cast<std::chrono::microseconds>(Clock::now() - start).count();
+                report.routing_microseconds = 0;  // This Router call was part of advance planning.
+                if (loop.allDone()) {
+                    const auto replay_start = Clock::now();
+                    std::map<dmf::OperationInstanceId, std::string> observed_outcomes;
+                    dmf::replayBatch(plan, executed_positions, [&](dmf::OperationInstanceId op) {
+                        const auto group = detect_groups.find(op);
+                        if (group != detect_groups.end()) {
+                            observed_outcomes.emplace(op, outcomes.at(group->second));
+                        }
+                    });
+                    if (executed_positions != positions) {
+                        throw std::logic_error("batch replay and planned end state differ");
+                    }
+                    report.replay_microseconds = std::chrono::duration_cast<std::chrono::microseconds>(
+                        Clock::now() - replay_start).count();
+                    replayed_batch_cycles += static_cast<int>(plan.size());
+                    report.batch_plans = 1;
+                    report.activated_blocks = dmf::releaseBatchBranches(
+                        plan, protocol, dag, observed_outcomes);
+                    plan.clear();
+                }
+            }
         } catch (const std::exception& error) {
             if (!override_settings) throw;
             failure = error.what();
@@ -224,7 +281,7 @@ TrialResult runTrial(const ParallelCase& config, const std::vector<std::string>&
         const auto micros = std::chrono::duration_cast<std::chrono::microseconds>(
             Clock::now() - start).count();
         metrics.observe(report, positions, micros);
-        if (override_settings) milestones.observe(report, dag);
+        if (override_settings || whole_batch) milestones.observe(report, dag);
         for (const auto block : report.activated_blocks) {
             if (dag.blockName(block) == "output") ++activated_outputs;
             else if (dag.blockName(block) == "waste") ++activated_waste;
@@ -242,7 +299,7 @@ TrialResult runTrial(const ParallelCase& config, const std::vector<std::string>&
     }
     TrialResult result{metrics.summary(), router.detourSearches(),
                        router.synchronousFieldRefreshes(), {}, std::move(failure),
-                       std::move(milestones)};
+                       std::move(milestones), replayed_batch_cycles};
     if (!result.failure.empty()) return result;
     if (!loop.allDone()) {
         int waiting = 0;
@@ -299,11 +356,15 @@ TrialResult runTrial(const ParallelCase& config, const std::vector<std::string>&
         result.metrics.route_arrivals != expected_routes) {
         throw std::logic_error("parallel trial completed with unexpected routing counts");
     }
-    if (mode == dmf::BranchActivationMode::StaticBatch &&
+    if (mode == TrialMode::StaticBatch &&
         (result.metrics.batch_plans != 1 ||
          result.metrics.planned_route_steps !=
              static_cast<std::size_t>(result.metrics.replayed_route_steps))) {
         throw std::logic_error("static trial did not replay its complete terminal plan");
+    }
+    if (whole_batch && (result.metrics.batch_plans != 2 ||
+                        result.replayed_batch_cycles != result.metrics.steps)) {
+        throw std::logic_error("whole-batch trial did not execute two complete plans");
     }
     return result;
 }
@@ -314,16 +375,28 @@ struct RunCounts {
     int failed = 0;
 };
 
-RunCounts runExperiments(std::ostream& out, const ParallelCase& config,
-                         bool scenario_one_only, bool compare_static) {
+void checkTrialTimeline(const TrialResult& trial, int groups, int outputs, TrialMode mode);
+
+RunCounts runExperiments(std::ostream& out, const ParallelCase& config, TrialSuite suite) {
     RunCounts counts;
+    const bool compare_batch = suite == TrialSuite::CompareBatch;
+    std::vector<TrialMode> modes{TrialMode::Immediate, TrialMode::AfterBatch};
+    if (suite == TrialSuite::CompareTerminal) modes.push_back(TrialMode::StaticBatch);
+    if (compare_batch) modes.push_back(TrialMode::BatchPlan);
+    const TrialSettings settings{config.outputPort()};
     out << "chip_side,groups,scenario,output_probability,seed,outcome_pattern,realized_outputs,mode,status,"
            "steps,route_requests,route_arrivals,throughput,plan_step_total_us,"
            "loop_total_us,detour_searches,synchronous_field_refreshes,batch_planning_us,"
-           "replay_us,batch_plans,planned_route_steps,replayed_route_steps,error\n";
+           "replay_us,batch_plans,planned_route_steps,replayed_route_steps,";
+    if (compare_batch) {
+        out << "first_detect_step,last_detect_step,first_terminal_dispatch_step,"
+               "first_terminal_move_step,first_output_move_step,last_output_arrival_step,"
+               "replayed_batch_cycles,";
+    }
+    out << "error\n";
     out << std::fixed << std::setprecision(6);
     const std::array<int, 4> probabilities{100, 90, 70, 50};
-    for (int scenario = 0; scenario < (scenario_one_only ? 1 : 4); ++scenario) {
+    for (int scenario = 0; scenario < (suite == TrialSuite::ScenarioOne ? 1 : 4); ++scenario) {
         for (int repeat = 0; repeat < 5; ++repeat) {
             const unsigned seed = 1400U + static_cast<unsigned>(100 * scenario + repeat);
             const auto outcomes = outcomesFor(config, probabilities[scenario], seed);
@@ -333,20 +406,29 @@ RunCounts runExperiments(std::ostream& out, const ParallelCase& config,
             for (const auto& outcome : outcomes) {
                 pattern += outcome == "output" ? 'O' : 'W';
             }
-            for (const auto mode : {dmf::BranchActivationMode::Immediate,
-                                    dmf::BranchActivationMode::AfterBatch,
-                                    dmf::BranchActivationMode::StaticBatch}) {
-                if (!compare_static && mode == dmf::BranchActivationMode::StaticBatch) continue;
+            for (const auto mode : modes) {
                 out << config.chip_side << ',' << config.groups << ',' << scenario + 1
                     << ',' << probabilities[scenario] << ',' << seed
                     << ',' << pattern << ',' << realized << ','
                     << modeName(mode) << ',';
                 try {
-                    const auto trial = runTrial(config, outcomes, mode);
+                    const auto trial = compare_batch
+                        ? runTrial(config, outcomes, mode, dmf::CostFieldMode::WaitForLatest,
+                                   nullptr, &settings)
+                        : runTrial(config, outcomes, mode);
                     const auto& result = trial.metrics;
-                    if (trial.timeout.empty()) ++counts.complete;
-                    else ++counts.timeout;
-                    out << (trial.timeout.empty() ? "complete," : "timeout,")
+                    const char* status = "complete";
+                    if (!trial.failure.empty()) {
+                        ++counts.failed;
+                        status = "failed";
+                    } else if (!trial.timeout.empty()) {
+                        ++counts.timeout;
+                        status = "timeout";
+                    } else {
+                        if (compare_batch) checkTrialTimeline(trial, config.groups, realized, mode);
+                        ++counts.complete;
+                    }
+                    out << status << ','
                         << result.steps << ',' << result.route_requests
                         << ',' << result.route_arrivals << ','
                         << result.routingThroughput() << ','
@@ -355,11 +437,19 @@ RunCounts runExperiments(std::ostream& out, const ParallelCase& config,
                         << ',' << trial.synchronous_field_refreshes
                         << ',' << result.batch_planning_microseconds << ',' << result.replay_microseconds
                         << ',' << result.batch_plans << ',' << result.planned_route_steps
-                        << ',' << result.replayed_route_steps
-                        << ',' << csvText(trial.timeout) << '\n';
+                        << ',' << result.replayed_route_steps;
+                    if (compare_batch) {
+                        const auto& time = trial.milestones;
+                        out << ',' << time.first_detect << ',' << time.last_detect
+                            << ',' << time.first_terminal_dispatch << ',' << time.first_terminal_move
+                            << ',' << time.first_output_move
+                            << ',' << time.last_output_arrival << ',' << trial.replayed_batch_cycles;
+                    }
+                    out << ',' << csvText(trial.failure.empty() ? trial.timeout : trial.failure) << '\n';
                 } catch (const std::exception& error) {
                     ++counts.failed;
-                    out << "failed,,,,,,,,,,,,,," << csvText(error.what()) << '\n';
+                    out << "failed" << std::string(compare_batch ? 21 : 14, ',')
+                        << csvText(error.what()) << '\n';
                 }
             }
         }
@@ -377,13 +467,17 @@ void checkOutputSeparation(const ParallelCase& config, dmf::Point output) {
 }
 
 void checkTrialTimeline(const TrialResult& trial, int groups, int outputs,
-                        dmf::BranchActivationMode mode) {
+                        TrialMode mode) {
     const auto& time = trial.milestones;
-    const int release_after = mode == dmf::BranchActivationMode::StaticBatch ?
-        time.last_detect : time.first_detect;
+    const int release_after = mode == TrialMode::Immediate ?
+        time.first_detect : time.last_detect;
     if (time.completed_detections != groups || time.output_arrivals != outputs ||
         time.first_detect <= 0 || time.last_detect < time.first_detect) {
         throw std::logic_error("trial timeline has missing detections or output arrivals");
+    }
+    if (time.first_terminal_dispatch <= release_after ||
+        time.first_terminal_move < time.first_terminal_dispatch) {
+        throw std::logic_error("trial released a terminal task before its detection barrier");
     }
     if (outputs > 0 &&
         (time.first_output_move <= release_after ||
@@ -416,8 +510,8 @@ int runParameterTrials(const std::string& path, const std::vector<CalibrationCas
         const int outputs = static_cast<int>(std::count(profile.branches.begin(),
                                                        profile.branches.end(), 'O'));
         for (int repeat = 1; repeat <= repeats; ++repeat) {
-            for (const auto mode : {dmf::BranchActivationMode::Immediate,
-                                    dmf::BranchActivationMode::StaticBatch}) {
+            for (const auto mode : {TrialMode::Immediate,
+                                    TrialMode::StaticBatch}) {
                 const auto& s = profile.settings;
                 out << profile.name << ',' << repeat << ',' << config.chip_side << ',' << config.groups
                     << ',' << s.output_port.x << ',' << s.output_port.y << ',' << s.mix_cycles
@@ -502,7 +596,7 @@ int runCalibration(int argc, char** argv) {
 }
 
 int diagnose(const ParallelCase& config, const std::string& pattern,
-             dmf::BranchActivationMode mode) {
+             TrialMode mode) {
     if (pattern.size() != static_cast<std::size_t>(config.groups) ||
         pattern.find_first_not_of("OW") != std::string::npos) {
         std::cerr << "diagnostic pattern must contain exactly " << config.groups << " O/W letters\n";
@@ -555,7 +649,7 @@ int checkSeed1601() {
     }
     try {
         const auto trial = runTrial(*dmf::paper::caseForGroups(group_count), outcomes,
-                                    dmf::BranchActivationMode::Immediate,
+                                    TrialMode::Immediate,
                                     dmf::CostFieldMode::WaitForLatest);
         if (!trial.timeout.empty()) throw dmf::ExperimentTimeout(trial.timeout);
         std::cout << "seed 1601 complete, steps=" << trial.metrics.steps << '\n';
@@ -596,36 +690,47 @@ int main(int argc, char** argv) {
         ++arg;
         const std::string pattern = arg < argc ? argv[arg++] :
             (config->groups == group_count ? regression_pattern : std::string(config->groups, 'O'));
-        auto mode = dmf::BranchActivationMode::Immediate;
+        auto mode = TrialMode::Immediate;
         if (arg < argc && std::string_view(argv[arg]) == "after_batch") {
-            mode = dmf::BranchActivationMode::AfterBatch;
+            mode = TrialMode::AfterBatch;
             ++arg;
         } else if (arg < argc && std::string_view(argv[arg]) == "static_batch") {
-            mode = dmf::BranchActivationMode::StaticBatch;
+            mode = TrialMode::StaticBatch;
             ++arg;
         }
         if (arg == argc) return diagnose(*config, pattern, mode);
         std::cerr << "usage: dmf_paper_parallel_experiments [--groups N] --diagnose [pattern] [after_batch|static_batch]\n";
         return 2;
     }
-    const bool compare_static = arg < argc && std::string_view(argv[arg]) == "--compare";
-    const bool all_scenarios = compare_static ||
-        (arg < argc && std::string_view(argv[arg]) == "--all");
-    if (all_scenarios) ++arg;
+    TrialSuite suite = TrialSuite::ScenarioOne;
+    std::string suffix = "scenario1.csv";
+    if (arg < argc) {
+        const std::string_view option(argv[arg]);
+        if (option == "--batch-baseline") {
+            suite = TrialSuite::CompareBatch;
+            suffix = "batch_baseline.csv";
+        } else if (option == "--compare") {
+            suite = TrialSuite::CompareTerminal;
+            suffix = "comparison.csv";
+        } else if (option == "--all") {
+            suite = TrialSuite::AllScenarios;
+            suffix = "trials.csv";
+        }
+        if (suite != TrialSuite::ScenarioOne) ++arg;
+    }
     if (argc - arg > 1 || (arg < argc && std::string_view(argv[arg]).substr(0, 2) == "--")) {
-        std::cerr << "usage: dmf_paper_parallel_experiments [--groups N] [--all|--compare] [output.csv]\n";
+        std::cerr << "usage: dmf_paper_parallel_experiments [--groups N] [--all|--compare|--batch-baseline] [output.csv]\n";
         return 2;
     }
     std::string prefix = "paper_parallel_";
     if (config->groups != group_count) prefix += std::to_string(config->groups) + '_';
-    const std::string path = arg < argc ? argv[arg] :
-        prefix + (compare_static ? "comparison.csv" : all_scenarios ? "trials.csv" : "scenario1.csv");
+    const std::string path = arg < argc ? argv[arg] : prefix + suffix;
     std::ofstream output(path);
     if (!output) {
         std::cerr << "cannot create " << path << '\n';
         return 1;
     }
-    const auto counts = runExperiments(output, *config, !all_scenarios, compare_static);
+    const auto counts = runExperiments(output, *config, suite);
     if (!output) {
         std::cerr << "failed to write " << path << '\n';
         return 1;

@@ -93,10 +93,8 @@ std::vector<std::string> outcomesFor(const ParallelCase& config,
     return outcomes;
 }
 
-std::map<std::string, CompletionFeedback> feedbackFor(
-    const std::vector<std::string>& outcomes) {
+std::map<std::string, CompletionFeedback> planningFeedbackFor(int groups) {
     std::map<std::string, CompletionFeedback> feedback;
-    const int groups = static_cast<int>(outcomes.size());
     for (int group = 0; group < groups; ++group) {
         feedback.emplace(sourceName(group, 'a'),
                          CompletionFeedback{{2 * group + 1}, std::nullopt});
@@ -105,7 +103,17 @@ std::map<std::string, CompletionFeedback> feedbackFor(
         feedback.emplace(mixName(group),
                          CompletionFeedback{{2 * groups + 1 + group}, std::nullopt});
         feedback.emplace(detectName(group),
-                         CompletionFeedback{{3 * groups + 1 + group}, outcomes.at(group)});
+                         CompletionFeedback{{3 * groups + 1 + group}, std::nullopt});
+    }
+    return feedback;
+}
+
+std::map<std::string, CompletionFeedback> feedbackFor(
+    const std::vector<std::string>& outcomes) {
+    const auto groups = static_cast<int>(outcomes.size());
+    auto feedback = planningFeedbackFor(groups);
+    for (int group = 0; group < groups; ++group) {
+        feedback.at(detectName(group)).outcome = outcomes.at(group);
     }
     return feedback;
 }

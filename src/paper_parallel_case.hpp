@@ -28,6 +28,7 @@ Protocol makeProtocol(const ParallelCase& config);
 std::map<std::string, Point> sourcePorts(const ParallelCase& config);
 std::vector<std::string> outcomesFor(const ParallelCase& config,
                                      int output_percent, unsigned seed);
+std::map<std::string, CompletionFeedback> planningFeedbackFor(int groups);
 std::map<std::string, CompletionFeedback> feedbackFor(
     const std::vector<std::string>& outcomes);
 

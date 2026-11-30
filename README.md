@@ -2,7 +2,7 @@
 
 本工程依据论文 [A Two-Layer Decoupled Synthesis Framework for Uncertain Biochemical Protocols on Active-Matrix Digital Microfluidic Platforms](https://doi.org/10.1109/TCAD.2026.3721419) 逐步复现。论文给出了框架和伪代码，没有公开完整实现与实验生成程序。工程使用 C++17，文档使用中文。
 
-本源码为 **v1.14：协议加载校验**。每个正式版本都用 Git 标签保存，桌面的 `PROJECT/versions/版本号` 可独立用 Visual Studio 打开。此前的探索原型保存在 Git 标签 `v0.0-prototype`。
+本源码为 **v1.15：Table I 整批预规划对照**。每个正式版本都用 Git 标签保存，桌面的 `PROJECT/versions/版本号` 可独立用 Visual Studio 打开。此前的探索原型保存在 Git 标签 `v0.0-prototype`。
 
 ## 先理解两个图
 
@@ -603,6 +603,22 @@ python "C:\Users\ZKC\Desktop\PROJECT\versions\v1.12\benchmarks\table_ii_compare.
 在 Visual Studio 中打开 `PROJECT/versions/v1.14`，选择 `dmf_runtime_tests.exe` 后按 Ctrl+F5，成功时会显示 `runtime tests: passed`。测试覆盖非法操作数量、重复引用、DAG 环检测和两条互斥分支。
 
 Release 下 35 项 CTest 全部通过。Table I 的 9、15、25 组三种规模各跑完 60 次对照，Table II 全表 240 次均完成。
+
+## v1.15 Table I 整批预规划对照
+
+`batch_plan` 是按论文批次语义实现的工程对照。规划阶段用现有的选址、路由和控制循环推演当前已知操作，记录各步分配的模块、移动指令以及操作的启动和完成。整批计划生成后，才把这些动作回放到独立的液滴状态中，并核对回放后的状态是否与计划一致。第一批规划 Dispense、Mix、Detect 时只生成产物编号。回放到 Detect 完成时收集其结果，整批回放结束后才汇总下一批 Output/Waste 操作。论文没有公开批次优化器的具体实现，本工程使用同一套逐步决策规则预先生成整批计划。
+
+新对照固定使用默认的四边入口、右上 Output、左下 Waste 和 Mix 3 步、Detect 2 步。每条实际的 O/W 输入同时运行 `immediate`、`after_batch` 和 `batch_plan`。三种模式均使用最新代价场，运行时等待代价场更新，以便对照固定输入的时序。`after_batch` 同样等待整批操作结束，放行后继续逐步规划。历史的 `--compare` 入口仍提供终点路线预规划模式 `static_batch`。
+
+CSV 分开记录仿真的总步数、首末 Detect 完成、首个终点任务下发和首次移动的时刻。表中的 `plan_step_total_us` 是在线 Router 决策总耗时，`batch_planning_us` 是预演和记录批次计划的耗时，`replay_us` 是回放、收集反馈和核对状态的耗时。它们是本机计算耗时，仿真的总步数按控制步统计。
+
+三种规模各使用四种 Output 比例，每种比例取五条固定分支结果，共 60 条输入和 180 次试验。全 Output 场景下，9、15、25 组的 `immediate` 分别用 60、120、131 步，`batch_plan` 分别用 65、125、140 步。60 条输入上，`after_batch` 与 `batch_plan` 的执行步数逐条相同。当前策略下，两者把同一套决策放在了不同的时间点，动态方案少用的控制步来自两者共有的批次等待规则。比如 25 组全 Output，首末 Detect 在第 12、26 步完成，动态模式第 13 步开始终点输运，两种批次模式第 27 步开始。两者相差 9 步，论文对应均值相差 63 步。完整的分支输入和时序见 [Table I 逐次结果](benchmarks/table_i_v1_15/trials.csv)。
+
+在 Visual Studio 中打开 `PROJECT/versions/v1.15`，选择 `dmf_execution_tests.exe` 可运行“检测后继续 Mix”的回归。运行 25 组 Table I 对照时，选择 `dmf_paper_parallel_experiments.exe` 并添加启动参数，或在可执行文件所在目录运行：
+
+```powershell
+.\dmf_paper_parallel_experiments.exe --groups 25 --batch-baseline table_i_25_batch.csv
+```
 
 ## 编译与运行
 

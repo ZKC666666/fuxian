@@ -1,4 +1,4 @@
-#include "dmf/execution_loop.hpp"
+#include "dmf/batch_plan.hpp"
 #include "dmf/experiment_metrics.hpp"
 
 #include <algorithm>
@@ -134,44 +134,6 @@ struct Result {
     std::string error;
 };
 
-struct PlannedStep {
-    std::vector<MoveCommand> moves;
-    std::vector<DropletId> consumed;
-    DropletPositions produced;
-};
-
-PlannedStep captureStep(const StepReport& report, const DynamicDag& dag,
-                        const DropletPositions& positions) {
-    PlannedStep step{report.moves, {}, {}};
-    for (const auto op : report.completed) {
-        const auto& operation = dag.operation(op);
-        step.consumed.insert(step.consumed.end(), operation.inputs.begin(), operation.inputs.end());
-        for (const auto drop : operation.outputs) step.produced.emplace(drop, positions.at(drop));
-    }
-    return step;
-}
-
-void replayBatch(const std::vector<PlannedStep>& plan, DropletPositions& positions) {
-    for (const auto& step : plan) {
-        for (const auto& move : step.moves) {
-            if (!(positions.at(move.droplet) == move.from)) {
-                throw std::logic_error("batch replay did not match planned start position");
-            }
-            positions.at(move.droplet) = move.to;
-        }
-        for (const auto drop : step.consumed) {
-            if (positions.erase(drop) != 1) {
-                throw std::logic_error("batch replay consumed a missing droplet");
-            }
-        }
-        for (const auto& [drop, point] : step.produced) {
-            if (!positions.emplace(drop, point).second) {
-                throw std::logic_error("batch replay produced a duplicate droplet");
-            }
-        }
-    }
-}
-
 bool complete(const DynamicDag& dag, BlockInstanceId block, const std::string& id) {
     return dag.operation(dag.operationFor(block, id)).state == OperationState::Completed;
 }
@@ -228,7 +190,7 @@ Result runTrial(const Configuration& config, const std::string& outcomes, bool b
     });
     ExperimentMetrics metrics(config.chip_side, config.chip_side, router.minimumSeparation());
 
-    std::vector<PlannedStep> plan;
+    BatchPlan plan;
     DropletPositions execution_positions;
     bool merge_activated = false;
     Result result;
@@ -256,7 +218,7 @@ Result runTrial(const Configuration& config, const std::string& outcomes, bool b
             }
 
             if (batch) {
-                plan.push_back(captureStep(report, dag, positions));
+                plan.push_back(captureBatchStep(report, dag, positions));
                 if (!dag.activatedOperationsComplete()) continue;
                 replayBatch(plan, execution_positions);
                 if (execution_positions != positions) {
