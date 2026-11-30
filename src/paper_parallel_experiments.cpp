@@ -1,5 +1,6 @@
 #include "dmf/batch_plan.hpp"
 #include "dmf/experiment_metrics.hpp"
+#include "paper_group_timeline.hpp"
 #include "paper_parallel_case.hpp"
 #include "paper_trial_config.hpp"
 
@@ -175,13 +176,15 @@ struct TrialResult {
     std::string failure;
     TrialMilestones milestones;
     int replayed_batch_cycles = 0;
+    std::vector<dmf::paper::GroupTiming> groups;
 };
 
 TrialResult runTrial(const ParallelCase& config, const std::vector<std::string>& outcomes,
                      TrialMode mode,
                      dmf::CostFieldMode field_mode = dmf::CostFieldMode::Asynchronous,
                      std::ostream* trace = nullptr,
-                     const TrialSettings* override_settings = nullptr) {
+                     const TrialSettings* override_settings = nullptr,
+                     bool capture_groups = false) {
     if (outcomes.size() != static_cast<std::size_t>(config.groups)) {
         throw std::invalid_argument("branch pattern does not match group count");
     }
@@ -189,6 +192,12 @@ TrialResult runTrial(const ParallelCase& config, const std::vector<std::string>&
     const auto protocol = dmf::paper::makeProtocol(config);
     dmf::DynamicDag dag(whole_batch ? dmf::batchPlanningProtocol(protocol) : protocol);
     const auto start_block = dag.activateStart({});
+    std::optional<dmf::paper::GroupTimeline> group_timeline;
+    std::vector<dmf::paper::GroupTiming> executed_groups;
+    if (capture_groups) {
+        group_timeline.emplace(config.groups, dag, start_block);
+        if (whole_batch) executed_groups = group_timeline->groups();
+    }
     if (dag.operationCount() != 4 * config.groups) {
         throw std::logic_error("wrong number of generated operations");
     }
@@ -282,6 +291,11 @@ TrialResult runTrial(const ParallelCase& config, const std::vector<std::string>&
             Clock::now() - start).count();
         metrics.observe(report, positions, micros);
         if (override_settings || whole_batch) milestones.observe(report, dag);
+        if (group_timeline) {
+            group_timeline->observe(report, dag);
+            // A partial forecast is not an executed batch.
+            if (whole_batch && report.batch_plans != 0) executed_groups = group_timeline->groups();
+        }
         for (const auto block : report.activated_blocks) {
             if (dag.blockName(block) == "output") ++activated_outputs;
             else if (dag.blockName(block) == "waste") ++activated_waste;
@@ -297,9 +311,10 @@ TrialResult runTrial(const ParallelCase& config, const std::vector<std::string>&
                            dag.operation(mix).state, dag.operation(detect).state);
         }
     }
+    if (group_timeline && !whole_batch) executed_groups = group_timeline->groups();
     TrialResult result{metrics.summary(), router.detourSearches(),
                        router.synchronousFieldRefreshes(), {}, std::move(failure),
-                       std::move(milestones), replayed_batch_cycles};
+                       std::move(milestones), replayed_batch_cycles, std::move(executed_groups)};
     if (!result.failure.empty()) return result;
     if (!loop.allDone()) {
         int waiting = 0;
@@ -377,7 +392,48 @@ struct RunCounts {
 
 void checkTrialTimeline(const TrialResult& trial, int groups, int outputs, TrialMode mode);
 
-RunCounts runExperiments(std::ostream& out, const ParallelCase& config, TrialSuite suite) {
+void checkGroupTimeline(const TrialResult& trial, const std::string& pattern) {
+    if (trial.groups.size() != pattern.size()) {
+        throw std::logic_error("group timeline is missing groups");
+    }
+    int last_arrival = 0;
+    for (std::size_t i = 0; i < pattern.size(); ++i) {
+        const auto& group = trial.groups[i];
+        const auto waits = group.terminalWaitCycles();
+        if (group.mix_started <= 0 || group.mix_completed <= group.mix_started ||
+            group.detect_started <= group.mix_completed || group.detect_completed <= group.detect_started ||
+            group.terminal_dispatched <= group.detect_completed || group.terminal != pattern[i] ||
+            !waits || *waits < 0 || group.terminal_arrived < group.terminal_dispatched ||
+            (group.terminal_moves > 0 && (group.first_terminal_move < group.terminal_dispatched ||
+                                         group.first_terminal_move > group.terminal_arrived))) {
+            throw std::logic_error("inconsistent timeline for group " + std::to_string(i + 1));
+        }
+        last_arrival = std::max(last_arrival, group.terminal_arrived);
+    }
+    if (last_arrival + 1 != trial.metrics.steps) {
+        throw std::logic_error("last terminal arrival disagrees with trial completion");
+    }
+}
+
+void writeGroupRows(std::ostream& out, const std::string& input_key, const std::string& pattern,
+                    const char* status, const std::vector<dmf::paper::GroupTiming>& groups) {
+    for (std::size_t i = 0; i < pattern.size(); ++i) {
+        const auto group = i < groups.size() ? groups[i] : dmf::paper::GroupTiming{};
+        out << input_key << ',' << status << ',' << i + 1 << ',' << pattern[i] << ',';
+        if (group.terminal != '\0') out << group.terminal;
+        out << ',' << group.mix_started << ',' << group.mix_completed
+            << ',' << group.detect_started << ',' << group.detect_completed
+            << ',' << group.terminal_dispatched << ',';
+        if (group.terminal_dispatched != 0) out << group.terminal_dispatched - group.detect_completed;
+        out << ',' << group.first_terminal_move << ',' << group.terminal_arrived
+            << ',' << group.terminal_moves << ',';
+        if (const auto waits = group.terminalWaitCycles()) out << *waits;
+        out << '\n';
+    }
+}
+
+RunCounts runExperiments(std::ostream& out, const ParallelCase& config, TrialSuite suite,
+                         std::ostream* group_output = nullptr) {
     RunCounts counts;
     const bool compare_batch = suite == TrialSuite::CompareBatch;
     std::vector<TrialMode> modes{TrialMode::Immediate, TrialMode::AfterBatch};
@@ -394,6 +450,12 @@ RunCounts runExperiments(std::ostream& out, const ParallelCase& config, TrialSui
                "replayed_batch_cycles,";
     }
     out << "error\n";
+    if (group_output) {
+        *group_output << "groups,scenario,seed,mode,status,group,expected_terminal,actual_terminal,"
+                         "mix_started_step,mix_completed_step,detect_started_step,detect_completed_step,"
+                         "terminal_dispatch_step,detect_to_dispatch_steps,first_terminal_move_step,"
+                         "terminal_arrival_step,terminal_move_count,terminal_wait_cycles\n";
+    }
     out << std::fixed << std::setprecision(6);
     const std::array<int, 4> probabilities{100, 90, 70, 50};
     for (int scenario = 0; scenario < (suite == TrialSuite::ScenarioOne ? 1 : 4); ++scenario) {
@@ -407,6 +469,11 @@ RunCounts runExperiments(std::ostream& out, const ParallelCase& config, TrialSui
                 pattern += outcome == "output" ? 'O' : 'W';
             }
             for (const auto mode : modes) {
+                std::string group_key;
+                if (group_output) {
+                    group_key = std::to_string(config.groups) + ',' + std::to_string(scenario + 1) +
+                                ',' + std::to_string(seed) + ',' + modeName(mode);
+                }
                 out << config.chip_side << ',' << config.groups << ',' << scenario + 1
                     << ',' << probabilities[scenario] << ',' << seed
                     << ',' << pattern << ',' << realized << ','
@@ -414,7 +481,7 @@ RunCounts runExperiments(std::ostream& out, const ParallelCase& config, TrialSui
                 try {
                     const auto trial = compare_batch
                         ? runTrial(config, outcomes, mode, dmf::CostFieldMode::WaitForLatest,
-                                   nullptr, &settings)
+                                   nullptr, &settings, group_output != nullptr)
                         : runTrial(config, outcomes, mode);
                     const auto& result = trial.metrics;
                     const char* status = "complete";
@@ -426,6 +493,7 @@ RunCounts runExperiments(std::ostream& out, const ParallelCase& config, TrialSui
                         status = "timeout";
                     } else {
                         if (compare_batch) checkTrialTimeline(trial, config.groups, realized, mode);
+                        if (group_output) checkGroupTimeline(trial, pattern);
                         ++counts.complete;
                     }
                     out << status << ','
@@ -446,10 +514,14 @@ RunCounts runExperiments(std::ostream& out, const ParallelCase& config, TrialSui
                             << ',' << time.last_output_arrival << ',' << trial.replayed_batch_cycles;
                     }
                     out << ',' << csvText(trial.failure.empty() ? trial.timeout : trial.failure) << '\n';
+                    if (group_output) {
+                        writeGroupRows(*group_output, group_key, pattern, status, trial.groups);
+                    }
                 } catch (const std::exception& error) {
                     ++counts.failed;
                     out << "failed" << std::string(compare_batch ? 21 : 14, ',')
                         << csvText(error.what()) << '\n';
+                    if (group_output) writeGroupRows(*group_output, group_key, pattern, "failed", {});
                 }
             }
         }
@@ -718,25 +790,42 @@ int main(int argc, char** argv) {
         }
         if (suite != TrialSuite::ScenarioOne) ++arg;
     }
-    if (argc - arg > 1 || (arg < argc && std::string_view(argv[arg]).substr(0, 2) == "--")) {
-        std::cerr << "usage: dmf_paper_parallel_experiments [--groups N] [--all|--compare|--batch-baseline] [output.csv]\n";
-        return 2;
-    }
     std::string prefix = "paper_parallel_";
     if (config->groups != group_count) prefix += std::to_string(config->groups) + '_';
-    const std::string path = arg < argc ? argv[arg] : prefix + suffix;
+    std::string path = prefix + suffix;
+    if (arg < argc && std::string_view(argv[arg]).substr(0, 2) != "--") path = argv[arg++];
+    const bool capture_groups = suite == TrialSuite::CompareBatch &&
+        arg < argc && std::string_view(argv[arg]) == "--group-timeline";
+    if (capture_groups) ++arg;
+    if (arg != argc) {
+        std::cerr << "usage: dmf_paper_parallel_experiments [--groups N] [--all|--compare|--batch-baseline]"
+                     " [output.csv] [--group-timeline for --batch-baseline]\n";
+        return 2;
+    }
     std::ofstream output(path);
     if (!output) {
         std::cerr << "cannot create " << path << '\n';
         return 1;
     }
-    const auto counts = runExperiments(output, *config, suite);
-    if (!output) {
-        std::cerr << "failed to write " << path << '\n';
+    std::ofstream group_output;
+    const std::string group_path = path + ".groups.csv";
+    if (capture_groups) {
+        group_output.open(group_path);
+        if (!group_output) {
+            std::cerr << "cannot create " << group_path << '\n';
+            return 1;
+        }
+    }
+    const auto counts = runExperiments(output, *config, suite, capture_groups ? &group_output : nullptr);
+    output.close();
+    if (capture_groups) group_output.close();
+    if (!output || (capture_groups && !group_output)) {
+        std::cerr << "failed to write experiment output\n";
         return 1;
     }
     std::cout << "wrote " << path << "; complete=" << counts.complete
               << ", timeout=" << counts.timeout
               << ", failed=" << counts.failed << '\n';
+    if (capture_groups) std::cout << "wrote group timelines " << group_path << '\n';
     return counts.timeout == 0 && counts.failed == 0 ? 0 : 1;
 }

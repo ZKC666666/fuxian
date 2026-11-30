@@ -1,4 +1,5 @@
 #include "paper_parallel_case.hpp"
+#include "paper_group_timeline.hpp"
 
 #include <algorithm>
 #include <cstdlib>
@@ -64,9 +65,78 @@ void sourcePortsStayOnBoundaryAndSeparated(const dmf::paper::ParallelCase& confi
     }
 }
 
+void groupTimelineCountsWaitAndObservedMoves() {
+    dmf::DynamicDag dag(dmf::paper::makeProtocol({30, 4, 1}));
+    const auto start = dag.activateStart({});
+    dmf::paper::GroupTimeline timeline(1, dag, start);
+    const auto finish = [&](dmf::OperationInstanceId op, dmf::DropletId output,
+                            std::optional<std::string> outcome = std::nullopt) {
+        dag.reserveOperation(op);
+        dag.startOperation(op);
+        dag.finishOperation(op, {output}, outcome);
+        return dag.advanceCycle();
+    };
+    finish(dag.operationFor(start, dmf::paper::sourceName(0, 'a')), 1);
+    finish(dag.operationFor(start, dmf::paper::sourceName(0, 'b')), 2);
+    const auto mix = dag.operationFor(start, dmf::paper::mixName(0));
+    const auto detect = dag.operationFor(start, dmf::paper::detectName(0));
+    finish(mix, 3);
+    const auto branch = finish(detect, 4, "output").at(0);
+    const auto terminal = dag.operationFor(branch, "finish");
+
+    dmf::StepReport step;
+    step.step = 1;
+    step.started = {mix};
+    timeline.observe(step, dag);
+    step = {};
+    step.step = 4;
+    step.completed = {mix};
+    timeline.observe(step, dag);
+    step = {};
+    step.step = 5;
+    step.started = {detect};
+    timeline.observe(step, dag);
+    step = {};
+    step.step = 7;
+    step.completed = {detect};
+    timeline.observe(step, dag);
+    step = {};
+    step.step = 10;
+    step.routing_tasks = {{terminal, 4, {4, 4}, 0}};
+    step.moves = {{4, {2, 4}, {3, 4}}};
+    step.observed = {{4, {2, 4}}};
+    timeline.observe(step, dag);
+    check(timeline.groups().front().first_terminal_move == 0 &&
+              !timeline.groups().front().terminalWaitCycles(),
+          "failed movement or unfinished route was counted as progress");
+    step.routing_tasks.clear();
+    step.step = 11;
+    step.observed = {{4, {3, 4}}};
+    timeline.observe(step, dag);
+    step.step = 12;
+    step.moves = {{4, {3, 4}, {3, 4}}};
+    timeline.observe(step, dag);
+    step.step = 13;
+    step.moves = {{4, {3, 4}, {4, 4}}};
+    step.observed = {{4, {4, 4}}};
+    step.route_arrivals = {{terminal, 4}};
+    timeline.observe(step, dag);
+    const auto& group = timeline.groups().front();
+    check(group.mix_started == 1 && group.mix_completed == 4 &&
+              group.detect_started == 5 && group.detect_completed == 7 &&
+              group.terminal == 'O' && group.terminal_dispatched == 10 &&
+              group.first_terminal_move == 11 && group.terminal_arrived == 13 &&
+              group.terminal_moves == 2 && group.terminalWaitCycles() == 2,
+          "group timeline disagrees with the hand-counted wait and movement cycles");
+    dmf::paper::GroupTiming immediate;
+    immediate.terminal_dispatched = immediate.terminal_arrived = 10;
+    check(immediate.terminalWaitCycles() == 0, "an immediate arrival was counted as a wait");
+}
+
 }  // namespace
 
 int main() {
+    groupTimelineCountsWaitAndObservedMoves();
     for (const int groups : {9, 15, 25}) {
         const auto config = dmf::paper::caseForGroups(groups);
         check(config && config->groups == groups, "missing paper scale");

@@ -2,7 +2,7 @@
 
 本工程依据论文 [A Two-Layer Decoupled Synthesis Framework for Uncertain Biochemical Protocols on Active-Matrix Digital Microfluidic Platforms](https://doi.org/10.1109/TCAD.2026.3721419) 逐步复现。论文给出了框架和伪代码，没有公开完整实现与实验生成程序。工程使用 C++17，文档使用中文。
 
-本源码为 **v1.15：Table I 整批预规划对照**。每个正式版本都用 Git 标签保存，桌面的 `PROJECT/versions/版本号` 可独立用 Visual Studio 打开。此前的探索原型保存在 Git 标签 `v0.0-prototype`。
+本源码为 **v1.16：Table I 逐组时间线**。每个正式版本都用 Git 标签保存，桌面的 `PROJECT/versions/版本号` 可独立用 Visual Studio 打开。此前的探索原型保存在 Git 标签 `v0.0-prototype`。
 
 ## 先理解两个图
 
@@ -619,6 +619,30 @@ CSV 分开记录仿真的总步数、首末 Detect 完成、首个终点任务�
 ```powershell
 .\dmf_paper_parallel_experiments.exe --groups 25 --batch-baseline table_i_25_batch.csv
 ```
+
+## v1.16 Table I 逐组时间线
+
+给 `--batch-baseline` 加上 `--group-timeline`，会在总表旁再写一份 `.groups.csv`。每组记录 Mix 和 Detect 启动、完成的控制步，以及终点任务的下发、首次实际移动、到达和移动步数。执行批次预规划时，逐组表只保留已经回放的批次。事件列为 0 表示尚无该事件，尚未到达的液滴没有完整的途中等待统计。
+
+- `detect_to_dispatch_steps` 为终点任务下发步减去 Detect 完成步。动态模式的 1 步包含完成后的下一拍放行。
+- `terminal_wait_cycles` 统计任务下发到到达之间没有发生实际移动的控制步，包含下发当拍。已经在目标位置、同拍立即到达的任务等待为 0。绕行时只要液滴移动，仍计入移动步数。
+
+固定 60 条输入重跑三种模式，180 次全部完成。总表除计算耗时外与 v1.15 一致，共记录 2,940 条逐组时间线。动态模式在 52 条输入上更快，8 条持平。当前默认案例的终点输运都没有原地等待，组与组之间的放行时间和实际移动步数仍可能不同。
+
+| 60×60、25 组样例 | 最后到达组 | 动态下发 / 批次下发 | 动态移动 / 批次移动 | 动态总步数 / 批次总步数 |
+| --- | --- | --- | --- | --- |
+| 全 Output，种子 1400 | 第 4 组，去 Output | 24 / 27 | 107 / 113 | 131 / 140 |
+| 70% Output，种子 1600 | 第 2 组，去 Waste | 22 / 27 | 107 / 107 | 129 / 134 |
+
+全 Output 的样例中，第 4 组两种模式均在第 23 步完成 Detect，最终差 9 步，其中 3 步是下发时间差，6 步是移动步数差。70% Output 的样例中，第 2 组的移动步数相同，5 步差距全部来自下发时间。[逐组时间线](benchmarks/table_i_v1_16/group_timelines.csv) · [配对汇总](benchmarks/table_i_v1_16/paired_summary.csv)
+
+在 Visual Studio 打开 `PROJECT/versions/v1.16`，选择 `dmf_paper_parallel_case_tests.exe` 可以验证“下发后经历两步移动、两步等待”的小例。查看单个规模的逐组 CSV，可选 `dmf_paper_parallel_experiments.exe` 并设置启动参数，或在可执行文件所在目录运行：
+
+```powershell
+.\dmf_paper_parallel_experiments.exe --groups 25 --batch-baseline table_i_25.csv --group-timeline
+```
+
+重跑三种规模并核对 v1.15 的汇总，可将可执行文件路径与结果目录传给 `python benchmarks/table_i_group_timeline.py`。结果包含逐次总表、逐组时间线和四种 Output 场景的配对汇总。
 
 ## 编译与运行
 

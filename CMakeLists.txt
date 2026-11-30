@@ -22,6 +22,7 @@ target_link_libraries(dmf_parallel_experiments PRIVATE dmf_core)
 
 add_executable(dmf_paper_parallel_experiments src/paper_parallel_experiments.cpp
                                               src/paper_parallel_case.cpp
+                                              src/paper_group_timeline.cpp
                                               src/paper_trial_config.cpp)
 target_link_libraries(dmf_paper_parallel_experiments PRIVATE dmf_core)
 
@@ -67,7 +68,8 @@ add_executable(dmf_experiment_metrics_tests tests/experiment_metrics_tests.cpp)
 target_link_libraries(dmf_experiment_metrics_tests PRIVATE dmf_core)
 
 add_executable(dmf_paper_parallel_case_tests tests/paper_parallel_case_tests.cpp
-                                             src/paper_parallel_case.cpp)
+                                             src/paper_parallel_case.cpp
+                                             src/paper_group_timeline.cpp)
 target_include_directories(dmf_paper_parallel_case_tests PRIVATE src)
 target_link_libraries(dmf_paper_parallel_case_tests PRIVATE dmf_core)
 
@@ -113,7 +115,7 @@ add_test(NAME paper_parallel_25_scenario1 COMMAND dmf_paper_parallel_experiments
 add_test(NAME paper_parallel_batch_comparison COMMAND dmf_paper_parallel_experiments
          --compare paper_parallel_batch_check.csv)
 add_test(NAME paper_parallel_whole_batch COMMAND dmf_paper_parallel_experiments
-         --batch-baseline paper_parallel_whole_batch_check.csv)
+         --batch-baseline paper_parallel_whole_batch_check.csv --group-timeline)
 add_test(NAME paper_parallel_sensitivity
          COMMAND ${CMAKE_COMMAND}
          "-DEXPERIMENT=$<TARGET_FILE:dmf_paper_parallel_experiments>"
