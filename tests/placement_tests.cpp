@@ -134,15 +134,16 @@ void occupiedModuleDefersAnotherOperation() {
 void sharedDropletIsReservedOnce() {
     using dmf::InputRef;
     using dmf::OperationType;
-    dmf::BlockSpec block{
-        "start", 1,
-        {{"first", OperationType::Detect, {InputRef::entry(0)}, 1},
-         {"second", OperationType::Detect, {InputRef::entry(0)}, 1}},
-        {}};
-    dmf::DynamicDag dag({"start", {{"start", std::move(block)}}});
+    dmf::BlockSpec start_block{
+        "start", 1, {{"first", OperationType::Detect, {InputRef::entry(0)}, 1}}, {}};
+    dmf::BlockSpec next_block{
+        "next", 1, {{"second", OperationType::Detect, {InputRef::entry(0)}, 1}}, {}};
+    dmf::DynamicDag dag({"start", {{"start", std::move(start_block)},
+                                    {"next", std::move(next_block)}}});
     const auto start = dag.activateStart({1});
+    const auto next = dag.activateReadyBlock("next", {1});
     const auto first = dag.operationFor(start, "first");
-    const auto second = dag.operationFor(start, "second");
+    const auto second = dag.operationFor(next, "second");
     dmf::DropletPositions positions{{1, {0, 4}}};
     dmf::UpperLayer upper(dag, dmf::VirtualChip(2, 1),
                           {{OperationType::Detect, {3, 3}}}, positions);

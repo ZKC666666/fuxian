@@ -2,7 +2,7 @@
 
 本工程依据论文 [A Two-Layer Decoupled Synthesis Framework for Uncertain Biochemical Protocols on Active-Matrix Digital Microfluidic Platforms](https://doi.org/10.1109/TCAD.2026.3721419) 逐步复现。论文给出了框架和伪代码，没有公开完整实现与实验生成程序。工程使用 C++17，文档使用中文。
 
-本源码为 **v1.13：两滴活锁恢复与边缘端口排队**。每个正式版本都用 Git 标签保存，桌面的 `PROJECT/versions/版本号` 可独立用 Visual Studio 打开。此前的探索原型保存在 Git 标签 `v0.0-prototype`。
+本源码为 **v1.14：协议加载校验**。每个正式版本都用 Git 标签保存，桌面的 `PROJECT/versions/版本号` 可独立用 Visual Studio 打开。此前的探索原型保存在 Git 标签 `v0.0-prototype`。
 
 ## 先理解两个图
 
@@ -585,6 +585,24 @@ python "C:\Users\ZKC\Desktop\PROJECT\versions\v1.12\benchmarks\table_ii_compare.
 - **额外核查。** 同一批 300 个 5×5 两滴随机案例使用种子 20261130、间距 2、步数上限 40，v1.12 完成 271 个，v1.13 完成 298 个。剩下两个案例都用独立搜索找到了可行路径，说明还有恢复盲区。Release CTest 共 35 项全部通过。Table II 全表重跑两次，每次 240/240 完成。两版各模式的 C++ 控制循环用时中位数都在每步约 0.038–0.043 ms，本次未测论文的大规模路由实验。
 
 在 Visual Studio 打开 `PROJECT/versions/v1.13`，将 `dmf_router_tests.exe` 选为启动项，用 Ctrl+F5 运行可验证两滴案例。也可以在配置好的终端运行 `ctest --test-dir build -C Release -R "router_tests|paper_parallel_sensitivity" --output-on-failure`，同时检查两滴活锁和单出口。此版本的实验结果应与 v1.12 的历史记录分别引用。
+
+## v1.14 在加载时检查协议
+
+创建 `DynamicDag` 时会先检查每种操作的液滴数量。错误会指出流程块、操作名称、预期数量和实际数量。
+
+| 操作 | 输入液滴数 | 输出液滴数 |
+| --- | ---: | ---: |
+| Dispense 放液 | 0 | 1 |
+| Split 分裂 | 1 | 2 |
+| Mix 混合 | 2 | 1 |
+| Detect 检测 | 1 或 2 | 与输入数量相同 |
+| Output 产物输出、Waste 废液丢弃 | 1 | 0 |
+
+同一个流程块内的操作对每个入口液滴或操作输出最多引用一次。例如，如果 Output 和 Waste 都直接引用同一个 Dispense 的输出，加载时就会报告这两个操作的名称。检测结果触发的互斥 CFG 分支仍可各自接收同一输出，因为运行时只会激活选中的分支。多个流程块由外部代码动态激活时，液滴预留仍负责检查实际可用性。
+
+在 Visual Studio 中打开 `PROJECT/versions/v1.14`，选择 `dmf_runtime_tests.exe` 后按 Ctrl+F5，成功时会显示 `runtime tests: passed`。测试覆盖非法操作数量、重复引用、DAG 环检测和两条互斥分支。
+
+Release 下 35 项 CTest 全部通过。Table I 的 9、15、25 组三种规模各跑完 60 次对照，Table II 全表 240 次均完成。
 
 ## 编译与运行
 

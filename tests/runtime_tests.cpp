@@ -23,6 +23,17 @@ void rejects(Action action, const std::string& message) {
     throw std::runtime_error(message);
 }
 
+void rejectsProtocol(dmf::Protocol protocol, const std::string& expected_reason) {
+    try {
+        dmf::DynamicDag dag(std::move(protocol));
+    } catch (const std::invalid_argument& error) {
+        check(std::string(error.what()).find(expected_reason) != std::string::npos,
+              "wrong protocol diagnostic: " + std::string(error.what()));
+        return;
+    }
+    throw std::runtime_error("invalid protocol was accepted: " + expected_reason);
+}
+
 bool contains(const std::vector<dmf::OperationInstanceId>& ids, dmf::OperationInstanceId id) {
     return std::find(ids.begin(), ids.end(), id) != ids.end();
 }
@@ -136,12 +147,10 @@ void invalidGraphsAreRejected() {
     using dmf::OperationType;
     dmf::BlockSpec cyclic{
         "cycle", 0,
-        {{"a", OperationType::Mix, {InputRef::output("b")}, 1},
-         {"b", OperationType::Mix, {InputRef::output("a")}, 1}},
+        {{"a", OperationType::Detect, {InputRef::output("b")}, 1},
+         {"b", OperationType::Detect, {InputRef::output("a")}, 1}},
         {}};
-    rejects<std::invalid_argument>(
-        [&] { dmf::DynamicDag dag({"cycle", {{"cycle", cyclic}}}); },
-        "cyclic block DAG was accepted");
+    rejectsProtocol({"cycle", {{"cycle", cyclic}}}, "operation DAG contains a cycle");
 
     auto protocol = branchingProtocol();
     protocol.blocks.at("start").decisions.front().outcomes.at("output").target_block = "missing";
@@ -156,18 +165,72 @@ void invalidGraphsAreRejected() {
         "operation using one droplet twice was accepted");
 }
 
-void oneDropletCannotStartTwoOperations() {
+void operationArityIsCheckedAtLoad() {
     using dmf::InputRef;
     using dmf::OperationType;
-    dmf::BlockSpec block{
+    struct InvalidArity {
+        OperationType type;
+        std::size_t inputs;
+        std::size_t outputs;
+    };
+    for (const auto& example : {
+             InvalidArity{OperationType::Mix, 1, 1},
+             InvalidArity{OperationType::Mix, 2, 2},
+             InvalidArity{OperationType::Detect, 1, 2},
+             InvalidArity{OperationType::Detect, 2, 1},
+             InvalidArity{OperationType::Detect, 0, 0},
+             InvalidArity{OperationType::Detect, 3, 3},
+             InvalidArity{OperationType::Output, 0, 0},
+             InvalidArity{OperationType::Output, 1, 1},
+             InvalidArity{OperationType::Waste, 2, 0},
+             InvalidArity{OperationType::Waste, 1, 1},
+             InvalidArity{OperationType::Dispense, 1, 1},
+             InvalidArity{OperationType::Split, 1, 1}}) {
+        std::vector<InputRef> inputs;
+        for (std::size_t i = 0; i < example.inputs; ++i) inputs.push_back(InputRef::entry(i));
+        dmf::BlockSpec start{
+            "start", example.inputs,
+            {{"check_arity", example.type, std::move(inputs), example.outputs}},
+            {}};
+        rejectsProtocol({"start", {{"start", std::move(start)}}},
+                        "invalid input/output count for operation 'check_arity' in block 'start'");
+    }
+}
+
+void repeatedInputsInOneBlockAreRejected() {
+    using dmf::InputRef;
+    using dmf::OperationType;
+    dmf::BlockSpec entry_consumers{
         "start", 1,
         {{"first", OperationType::Output, {InputRef::entry(0)}, 0},
          {"second", OperationType::Waste, {InputRef::entry(0)}, 0}},
         {}};
-    dmf::DynamicDag dag({"start", {{"start", std::move(block)}}});
+    rejectsProtocol({"start", {{"start", std::move(entry_consumers)}}},
+                    "entry 0 is used by operations 'first' and 'second'");
+
+    dmf::BlockSpec output_consumers{
+        "start", 0,
+        {{"dispense", OperationType::Dispense, {}, 1},
+         {"first", OperationType::Output, {InputRef::output("dispense")}, 0},
+         {"second", OperationType::Waste, {InputRef::output("dispense")}, 0}},
+        {}};
+    rejectsProtocol({"start", {{"start", std::move(output_consumers)}}},
+                    "output 0 of 'dispense' is used by operations 'first' and 'second'");
+}
+
+void runtimeReservationGuardsIndependentBlocks() {
+    using dmf::InputRef;
+    using dmf::OperationType;
+    dmf::BlockSpec start_block{
+        "start", 1, {{"first", OperationType::Output, {InputRef::entry(0)}, 0}}, {}};
+    dmf::BlockSpec next_block{
+        "next", 1, {{"second", OperationType::Waste, {InputRef::entry(0)}, 0}}, {}};
+    dmf::DynamicDag dag({"start", {{"start", std::move(start_block)},
+                                    {"next", std::move(next_block)}}});
     const auto start = dag.activateStart({1});
+    const auto next = dag.activateReadyBlock("next", {1});
     const auto first = dag.operationFor(start, "first");
-    const auto second = dag.operationFor(start, "second");
+    const auto second = dag.operationFor(next, "second");
     check(contains(dag.readyOperations(), first) && contains(dag.readyOperations(), second),
           "both operations should initially see the droplet");
     dag.reserveOperation(first);
@@ -206,7 +269,9 @@ int main() {
         followsOnlyTheObservedBranch("waste");
         repeatedBlockGetsNewOperationIds();
         invalidGraphsAreRejected();
-        oneDropletCannotStartTwoOperations();
+        operationArityIsCheckedAtLoad();
+        repeatedInputsInOneBlockAreRejected();
+        runtimeReservationGuardsIndependentBlocks();
         badFeedbackDoesNotFinishAnOperation();
         std::cout << "runtime tests: passed\n";
     } catch (const std::exception& error) {
