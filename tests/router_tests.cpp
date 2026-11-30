@@ -106,6 +106,27 @@ void opposingDropletsKeepTheirDistance() {
           "opposing droplets did not pass each other");
 }
 
+void recoversFromTwoDropletCycle() {
+    dmf::DropletPositions positions{{1, {2, 3}}, {2, {0, 2}}};
+    dmf::Router router(5, 5, positions, 2, dmf::CostFieldMode::WaitForLatest);
+    router.addTasks({{1, 1, {1, 2}, 1}, {2, 2, {3, 2}, 2}});
+    auto previous = positions;
+    for (int step = 0; step < 20 && router.hasTasks(); ++step) {
+        const auto current = positions;
+        advanceAsCommanded(router);
+        check(distance(positions.at(1), positions.at(2)) >= 2 &&
+                  distance(positions.at(1), current.at(2)) >= 2 &&
+                  distance(positions.at(2), current.at(1)) >= 2 &&
+                  distance(positions.at(1), previous.at(2)) >= 2 &&
+                  distance(positions.at(2), previous.at(1)) >= 2,
+              "cycle recovery broke separation");
+        previous = current;
+    }
+    check(!router.hasTasks() && positions.at(1) == dmf::Point{1, 2} &&
+              positions.at(2) == dmf::Point{3, 2},
+          "solvable two-droplet cycle did not finish within 20 steps");
+}
+
 void invalidFeedbackLeavesStateUnchanged() {
     dmf::DropletPositions positions{{1, {0, 4}}};
     dmf::Router router(9, 9, positions);
@@ -161,6 +182,7 @@ int main() {
         cachedFieldAndMovementFailure();
         changedBlockageRebuildsOnlyWhenNeeded();
         opposingDropletsKeepTheirDistance();
+        recoversFromTwoDropletCycle();
         invalidFeedbackLeavesStateUnchanged();
         sharedTargetReusesOneField();
         terminalPlanningKeepsAnAlreadyArrivedDropletUntilConsumed();

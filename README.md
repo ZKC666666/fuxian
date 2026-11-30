@@ -2,7 +2,7 @@
 
 本工程依据论文 [A Two-Layer Decoupled Synthesis Framework for Uncertain Biochemical Protocols on Active-Matrix Digital Microfluidic Platforms](https://doi.org/10.1109/TCAD.2026.3721419) 逐步复现。论文给出了框架和伪代码，没有公开完整实现与实验生成程序。工程使用 C++17，文档使用中文。
 
-本源码为 **v1.12：Table II 变长流程仿真**。每个正式版本都用 Git 标签保存，桌面的 `PROJECT/versions/版本号` 可独立用 Visual Studio 打开。此前的探索原型保存在 Git 标签 `v0.0-prototype`。
+本源码为 **v1.13：两滴活锁恢复与边缘端口排队**。每个正式版本都用 Git 标签保存，桌面的 `PROJECT/versions/版本号` 可独立用 Visual Studio 打开。此前的探索原型保存在 Git 标签 `v0.0-prototype`。
 
 ## 先理解两个图
 
@@ -576,6 +576,15 @@ Table II 的每组液滴先检测。首轮不合格时，把两滴都送到 Wast
 .\dmf_paper_table_ii.exe --all paper_table_ii_trials.csv
 python "C:\Users\ZKC\Desktop\PROJECT\versions\v1.12\benchmarks\table_ii_compare.py" paper_table_ii_trials.csv table_ii_comparison.csv
 ```
+
+## v1.13 修复两滴活锁和单出口拥堵
+
+- **两滴来回走却一直不到达。** 当只有两条活跃路由、目标不同，且当前没有待启用模块或撤离任务时，Router 记录两滴的当前位置和上一拍位置。最近 32 个状态内出现重复，才联合搜索两滴接下来该怎么移动。搜索最多检查 4,096 个状态，每一步都保留原有安全间距。移动反馈、路由任务或障碍布局改变时，会按需丢弃剩余计划。搜索未找到路线时，程序记录失败次数，避免对同一个仍在记录中的状态重复搜索。这个结果只说明本次恢复搜索没有找到路径。
+- **多滴争用边缘上的同一个出口。** 当出口位于边缘的非角落位置，多个液滴可能从两侧同时接近。此时优先放行靠近出口的一滴，其他液滴在入口保护区外等待。已经在保护区里的候选要先退出。角落附近两滴无法同时待在出口的安全间距内，沿用原来的输运规则。
+- **Release 回归。** 5×5 两滴案例从 300 步内 0 滴到达变为 11 步两滴均到达。60×60、25 组、中部单出口 `(59,29)` 的 10 次对照均完成，动态模式 116 步、终点批次预规划 121 步，每次 100 个路由任务全部到达。该布局已加入必须完成的检查。
+- **额外核查。** 同一批 300 个 5×5 两滴随机案例使用种子 20261130、间距 2、步数上限 40，v1.12 完成 271 个，v1.13 完成 298 个。剩下两个案例都用独立搜索找到了可行路径，说明还有恢复盲区。Release CTest 共 35 项全部通过。Table II 全表重跑两次，每次 240/240 完成。两版各模式的 C++ 控制循环用时中位数都在每步约 0.038–0.043 ms，本次未测论文的大规模路由实验。
+
+在 Visual Studio 打开 `PROJECT/versions/v1.13`，将 `dmf_router_tests.exe` 选为启动项，用 Ctrl+F5 运行可验证两滴案例。也可以在配置好的终端运行 `ctest --test-dir build -C Release -R "router_tests|paper_parallel_sensitivity" --output-on-failure`，同时检查两滴活锁和单出口。此版本的实验结果应与 v1.12 的历史记录分别引用。
 
 ## 编译与运行
 

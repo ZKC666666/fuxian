@@ -12,6 +12,14 @@
 namespace dmf {
 
 namespace {
+
+int separationDistance(Point a, Point b) {
+    return std::max(std::abs(a.x - b.x), std::abs(a.y - b.y));
+}
+
+}  // namespace
+
+namespace {
 constexpr int unreachable = std::numeric_limits<int>::max();
 }
 
@@ -122,6 +130,8 @@ void Router::recordIdleStep() {
     if (!pending_.empty()) throw std::logic_error("movement feedback is still pending");
     // Without movement, current positions also cover the preceding positions.
     previous_positions_.clear();
+    pair_history_.clear();
+    pair_plan_.clear();
 }
 
 int Router::upcomingRegion(Point point) const {
@@ -266,6 +276,8 @@ void Router::refreshUnusableField(CostFieldKey key, const std::array<Point, 4>& 
 
 void Router::environmentChanged() {
     detours_.clear();
+    pair_history_.clear();
+    pair_plan_.clear();
     open_components_.clear();
     future_components_.clear();
     crossing_paths_.clear();
@@ -475,6 +487,10 @@ std::vector<RouteArrival> Router::addTasks(const std::vector<RoutingTask>& tasks
             throw std::invalid_argument("invalid or duplicate routing task");
         }
     }
+    if (!tasks.empty()) {
+        pair_history_.clear();
+        pair_plan_.clear();
+    }
     std::vector<RouteArrival> arrived;
     for (const auto& task : tasks) {
         if (positions_.at(task.droplet) == task.target) {
@@ -570,6 +586,30 @@ void Router::setUpcomingBlockages(const std::vector<UpcomingBlockage>& modules) 
     environmentChanged();
 }
 
+std::map<int, DropletId> Router::terminalLeaders() const {
+    if (tasks_.size() < 2) return {};
+    using Rank = std::tuple<int, int, DropletId>;
+    std::map<int, Rank> nearest;
+    std::map<int, DropletId> leaders;
+    for (const auto& [droplet, task] : tasks_) {
+        const auto target = task.target;
+        const bool x_edge = target.x == 0 || target.x == width_ - 1;
+        const bool y_edge = target.y == 0 || target.y == height_ - 1;
+        // At a corner, two droplets cannot both occupy the port's exclusion zone
+        // without violating separation. Reserve the approach along an open edge.
+        if (task.module_id != 0 || x_edge == y_edge || minimum_separation_ == 1) continue;
+        const auto point = positions_.at(droplet);
+        const Rank rank{separationDistance(point, target),
+                        std::abs(point.x - target.x) + std::abs(point.y - target.y), droplet};
+        const int cell = index(target);
+        const auto [best, first] = nearest.emplace(cell, rank);
+        if (first) continue;
+        best->second = std::min(best->second, rank);
+        leaders[cell] = std::get<2>(best->second);
+    }
+    return leaders;
+}
+
 std::vector<MoveCommand> Router::planStep(RouteDecisionTrace* trace) {
     if (!pending_.empty()) throw std::logic_error("movement feedback is still pending");
     if (trace) *trace = RouteDecisionTrace{trace->droplet};
@@ -579,6 +619,8 @@ std::vector<MoveCommand> Router::planStep(RouteDecisionTrace* trace) {
     auto occupied = occupancy();
     refreshEvacuations(occupied);
     evacuated_last_step_.clear();
+    if (recoverPair(occupied, trace)) return pending_;
+    const auto terminal_leaders = terminalLeaders();
     std::set<DropletId> moving;
     std::set<int> modules_with_crossings;
     for (const auto& [droplet, module_id] : crossing_modules_) {
@@ -639,7 +681,15 @@ std::vector<MoveCommand> Router::planStep(RouteDecisionTrace* trace) {
         if (evacuating) allowed_module = -1;
         else if (owner != upcoming_input_owners_.end()) allowed_module = owner->second;
         const int allowed_region = evacuating ? upcomingRegion(current) : allowed_module;
+        const auto leader = terminal_leaders.find(index(target));
+        const bool queued = !evacuating && tasks_.at(droplet).module_id == 0 &&
+                            leader != terminal_leaders.end() && leader->second != droplet;
+        const int approach_radius = minimum_separation_;
+        const int current_clearance = separationDistance(current, target);
+        const bool clearing_approach = queued && current_clearance <= approach_radius;
         if (evacuating) {
+            detours_.erase(droplet);
+        } else if (queued) {
             detours_.erase(droplet);
         } else if (const auto detour = nextDetourMove(droplet, target, allowed_region, occupied)) {
             if (watched) {
@@ -656,7 +706,7 @@ std::vector<MoveCommand> Router::planStep(RouteDecisionTrace* trace) {
         const auto& field = fieldFor(target, allowed_module);
         refreshUnusableField(key, candidates, droplet, allowed_region, occupied);
         if (watched) {
-            trace->action = evacuating ? "evacuation" : "routing";
+            trace->action = evacuating ? "evacuation" : queued ? "terminal_queue" : "routing";
             trace->field_version = field_versions_.at(key);
         }
         Point chosen = current;
@@ -669,16 +719,27 @@ std::vector<MoveCommand> Router::planStep(RouteDecisionTrace* trace) {
             if (!rejection && upcomingBlocks(candidate, allowed_region)) {
                 rejection = "reserved_module";
             }
+            const int clearance = queued ? separationDistance(candidate, target) : 0;
+            if (!rejection && queued &&
+                clearance <= (clearing_approach ? current_clearance - 1 : approach_radius)) {
+                rejection = "reserved_terminal_approach";
+            }
             if (rejection) {
                 if (watched) trace->candidates.push_back({candidate, rejection});
                 continue;
             }
-            const int cost = field[index(candidate)];
-            if (cost == unreachable) {
+            const int field_cost = field[index(candidate)];
+            if (field_cost == unreachable) {
                 if (watched) trace->candidates.push_back({candidate, "field_unreachable"});
                 continue;
             }
-            const int future = futureCost(candidate, droplet, allowed_region, occupied, field);
+            if (queued && !clearing_approach && field_cost >= field[index(current)]) {
+                if (watched) trace->candidates.push_back({candidate, "holding_terminal_queue"});
+                continue;
+            }
+            const int cost = clearing_approach ? -clearance : field_cost;
+            const int future = clearing_approach ? 0 :
+                               futureCost(candidate, droplet, allowed_region, occupied, field);
             const bool backtracks = previous != previous_positions_.end() &&
                                     candidate == previous->second;
             if (watched) {
@@ -754,6 +815,12 @@ std::vector<RouteArrival> Router::applyFeedback(
         }
     }
 
+    if (!pair_plan_.empty() &&
+        std::any_of(pending_.begin(), pending_.end(), [&](const MoveCommand& command) {
+            return !(observed.at(command.droplet) == command.to);
+        })) {
+        pair_plan_.clear();
+    }
     previous_positions_ = positions_;
     std::vector<RouteArrival> arrived;
     for (const auto& command : pending_) {

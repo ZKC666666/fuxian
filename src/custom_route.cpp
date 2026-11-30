@@ -63,6 +63,10 @@ int runCase(const dmf::demo::RouteCase& experiment) {
         std::cout << "result: all droplets arrived\n";
         return 0;
     }
+    if (router.pairRecoveryFailures() != 0) {
+        std::cout << "repeated two-droplet state: bounded recovery found no path ("
+                  << router.pairRecoveryFailures() << " searches)\n";
+    }
     for (const auto& task : experiment.tasks) {
         if (arrived.count(task.droplet) != 0) continue;
         const auto position = positions.at(task.droplet);

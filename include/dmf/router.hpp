@@ -81,6 +81,7 @@ public:
     int asyncFieldSwaps() const { return async_field_swaps_; }
     int staleFieldDecisions() const { return stale_field_decisions_; }
     int detourSearches() const { return detour_searches_; }
+    int pairRecoveryFailures() const { return pair_recovery_failures_; }
     int synchronousFieldRefreshes() const { return synchronous_field_refreshes_; }
     const std::set<int>& activationHolds() const { return activation_holds_; }
     const std::map<DropletId, int>& crossingModules() const {
@@ -123,6 +124,13 @@ private:
     DropletPositions previous_positions_;
     std::map<DropletId, RoutingTask> tasks_;
     std::map<DropletId, DetourState> detours_;
+    using PairState = std::array<Point, 4>;  // Two current positions, then two previous positions.
+    struct PairObservation {
+        PairState state;
+        bool searched = false;
+    };
+    std::deque<PairObservation> pair_history_;
+    std::deque<std::array<MoveCommand, 2>> pair_plan_;
     std::vector<int> upcoming_region_;
     std::map<DropletId, int> upcoming_input_owners_;
     std::vector<UpcomingBlockage> upcoming_blockages_;
@@ -148,6 +156,7 @@ private:
     int async_field_swaps_ = 0;
     int stale_field_decisions_ = 0;
     int detour_searches_ = 0;
+    int pair_recovery_failures_ = 0;
     int synchronous_field_refreshes_ = 0;
 
     bool contains(Point point) const;
@@ -171,6 +180,9 @@ private:
                                            const Occupancy& occupied);
     std::optional<Point> nextDetourMove(DropletId droplet, Point target,
                                          int allowed_region, const Occupancy& occupied);
+    bool recoverPair(const Occupancy& occupied, RouteDecisionTrace* trace);
+    bool replayPairStep(const Occupancy& occupied, RouteDecisionTrace* trace);
+    std::map<int, DropletId> terminalLeaders() const;
     void installUpdatedField(CostFieldKey key, std::vector<int> field);
     int futureCost(Point candidate, DropletId droplet,
                    int allowed_region, const Occupancy& occupancy,
