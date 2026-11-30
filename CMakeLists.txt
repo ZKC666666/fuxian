@@ -76,6 +76,11 @@ target_link_libraries(dmf_paper_parallel_case_tests PRIVATE dmf_core)
 add_executable(dmf_field_benchmark benchmarks/field_update_benchmark.cpp)
 target_link_libraries(dmf_field_benchmark PRIVATE dmf_core)
 
+add_executable(dmf_router_benchmark benchmarks/router_benchmark.cpp benchmarks/router_workload.cpp)
+target_link_libraries(dmf_router_benchmark PRIVATE dmf_core)
+target_compile_definitions(dmf_router_benchmark PRIVATE
+  DMF_ROUTER_WORKLOAD_PATH="${CMAKE_CURRENT_SOURCE_DIR}/benchmarks/table_v_v1_17/workloads.txt")
+
 foreach(target dmf_core am_dmf dmf_parallel_experiments
                dmf_paper_parallel_experiments dmf_paper_table_ii dmf_custom_route dmf_runtime_tests
                dmf_placement_tests dmf_router_tests dmf_execution_tests
@@ -83,7 +88,7 @@ foreach(target dmf_core am_dmf dmf_parallel_experiments
                dmf_async_cost_field_tests dmf_crossing_tests
                dmf_full_protocol_tests dmf_parallel_branch_tests
                dmf_experiment_metrics_tests dmf_paper_parallel_case_tests
-               dmf_field_benchmark)
+               dmf_field_benchmark dmf_router_benchmark)
   if(MSVC)
     target_compile_options(${target} PRIVATE /W4 /permissive- /EHsc)
   else()
@@ -95,6 +100,10 @@ enable_testing()
 add_test(NAME runtime_tests COMMAND dmf_runtime_tests)
 add_test(NAME placement_tests COMMAND dmf_placement_tests)
 add_test(NAME router_tests COMMAND dmf_router_tests)
+add_test(NAME router_benchmark_self_check COMMAND dmf_router_benchmark --self-check)
+add_test(NAME router_benchmark_table_v COMMAND dmf_router_benchmark
+         "${CMAKE_CURRENT_SOURCE_DIR}/benchmarks/table_v_v1_17/workloads.txt"
+         table_v_benchmark_check.csv)
 add_test(NAME execution_tests COMMAND dmf_execution_tests)
 add_test(NAME protocol_execution_tests COMMAND dmf_protocol_execution_tests)
 add_test(NAME evacuation_tests COMMAND dmf_evacuation_tests)

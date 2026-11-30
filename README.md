@@ -2,7 +2,7 @@
 
 本工程依据论文 [A Two-Layer Decoupled Synthesis Framework for Uncertain Biochemical Protocols on Active-Matrix Digital Microfluidic Platforms](https://doi.org/10.1109/TCAD.2026.3721419) 逐步复现。论文给出了框架和伪代码，没有公开完整实现与实验生成程序。工程使用 C++17，文档使用中文。
 
-本源码为 **v1.16：Table I 逐组时间线**。每个正式版本都用 Git 标签保存，桌面的 `PROJECT/versions/版本号` 可独立用 Visual Studio 打开。此前的探索原型保存在 Git 标签 `v0.0-prototype`。
+本源码为 **v1.17：Table V 小规模 Router 对照**。每个正式版本都用 Git 标签保存，桌面的 `PROJECT/versions/版本号` 可独立用 Visual Studio 打开。此前的探索原型保存在 Git 标签 `v0.0-prototype`。
 
 ## 先理解两个图
 
@@ -643,6 +643,28 @@ CSV 分开记录仿真的总步数、首末 Detect 完成、首个终点任务�
 ```
 
 重跑三种规模并核对 v1.15 的汇总，可将可执行文件路径与结果目录传给 `python benchmarks/table_i_group_timeline.py`。结果包含逐次总表、逐组时间线和四种 Output 场景的配对汇总。
+
+## v1.17 Table V 小规模 Router 对照
+
+独立运行下层路由。A1 和 A2 均使用 20×20 阵列，最多同时输运 6 滴，有 1 个或 10 个固定矩形障碍。障碍长宽各为 2～5 格，按形状覆盖的电极格传给两种算法。每种配置用种子 1700～1704 各生成 5 套输入。每套运行 500 控制步，每两步提交一条任务，共 250 条。障碍坐标、起点、终点和提交时刻全部保存在 [固定输入](benchmarks/table_v_v1_17/workloads.txt)。生成时要求障碍互不重叠且剩余可通行电极相连。这些具体布局、任务和仿真时长是工程设定。
+
+每步按任务提交顺序尝试入场。入场点和当前或上一拍仍在阵列里的液滴过近时，该任务留在队列里，后续可安全入场的任务仍可使用空位。已到达的液滴在当步移出阵列。两种算法在同样的安全间距下执行。`cost_field` 调用现有 Router。`waiting_astar` 在入场时按固定障碍计算一条最短路径，下一格受到其他液滴限制时原地等待。步进程序独立校验移动、间距、到达和任务数量。
+
+| 场景 | 等待式 A* 每 100 步完成 | 代价场 Router 每 100 步完成 | 等待式 A* 每步计算耗时 | 代价场 Router 每步计算耗时 |
+| --- | ---: | ---: | ---: | ---: |
+| A1，1 个障碍 | 2.96 | 29.32 | 0.54 μs | 4.52 μs |
+| A2，10 个障碍 | 1.72 | 11.96 | 0.52 μs | 3.68 μs |
+
+每格数据取 5 套输入的均值。计算耗时包含接收任务时的路径初始化和本步移动决策，两项在 CSV 里也分别记录。任务的入场排队和公共安全校验在计时区间外。结果表同时报告仍在队列和已入场未完成的任务数。A2 的种子 1702 在现有 Router 下完成 10 条任务，最后 439 步没有新到达，但每个有任务在阵列内的控制步都有液滴移动。这个案例可用于进一步核查持续移动却长期无法到达的现象。上述吞吐量是固定工程输入上的对照，不直接对应论文的随机试验数据。 [20 次逐次记录](benchmarks/table_v_v1_17/results.csv)
+
+在 Visual Studio 打开 `PROJECT/versions/v1.17`，选择 `dmf_router_benchmark.exe` 直接运行，生成 `router_benchmark.csv`。启动参数 `--self-check` 可验证单滴绕矩形障碍用 8 步、两滴迎面会车和入口队列三个小例。
+
+```powershell
+.\dmf_router_benchmark.exe --self-check
+.\dmf_router_benchmark.exe
+```
+
+Release 中 38 项 CTest 全部通过。20 次 A1/A2 对照各重跑一遍，除计算耗时外逐行一致。Table I 的 180 次、Table II 的 240 次均完成。
 
 ## 编译与运行
 
