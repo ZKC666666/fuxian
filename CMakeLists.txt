@@ -104,6 +104,11 @@ add_test(NAME router_benchmark_self_check COMMAND dmf_router_benchmark --self-ch
 add_test(NAME router_benchmark_table_v COMMAND dmf_router_benchmark
          "${CMAKE_CURRENT_SOURCE_DIR}/benchmarks/table_v_v1_17/workloads.txt"
          table_v_benchmark_check.csv)
+add_test(NAME router_benchmark_stall_regression COMMAND ${CMAKE_COMMAND}
+         "-DBENCHMARK=$<TARGET_FILE:dmf_router_benchmark>"
+         "-DWORKLOAD=${CMAKE_CURRENT_SOURCE_DIR}/benchmarks/table_v_v1_18/a2_stall.txt"
+         "-DTRACE=${CMAKE_CURRENT_BINARY_DIR}/router_stall_trace_check.csv"
+         -P "${CMAKE_CURRENT_SOURCE_DIR}/tests/check_router_stall.cmake")
 add_test(NAME execution_tests COMMAND dmf_execution_tests)
 add_test(NAME protocol_execution_tests COMMAND dmf_protocol_execution_tests)
 add_test(NAME evacuation_tests COMMAND dmf_evacuation_tests)

@@ -19,6 +19,7 @@ struct RouteRequest {
     int release_step;
     Point source;
     Point target;
+    DropletId droplet = 0;
 };
 
 struct RoutingWorkload {

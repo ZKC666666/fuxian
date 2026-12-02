@@ -2,7 +2,7 @@
 
 本工程依据论文 [A Two-Layer Decoupled Synthesis Framework for Uncertain Biochemical Protocols on Active-Matrix Digital Microfluidic Platforms](https://doi.org/10.1109/TCAD.2026.3721419) 逐步复现。论文给出了框架和伪代码，没有公开完整实现与实验生成程序。工程使用 C++17，文档使用中文。
 
-本源码为 **v1.17：Table V 小规模 Router 对照**。每个正式版本都用 Git 标签保存，桌面的 `PROJECT/versions/版本号` 可独立用 Visual Studio 打开。此前的探索原型保存在 Git 标签 `v0.0-prototype`。
+本源码为 **v1.18：A2 路由停滞诊断**。每个正式版本都用 Git 标签保存，桌面的 `PROJECT/versions/版本号` 可独立用 Visual Studio 打开。此前的探索原型保存在 Git 标签 `v0.0-prototype`。
 
 ## 先理解两个图
 
@@ -665,6 +665,25 @@ CSV 分开记录仿真的总步数、首末 Detect 完成、首个终点任务�
 ```
 
 Release 中 38 项 CTest 全部通过。20 次 A1/A2 对照各重跑一遍，除计算耗时外逐行一致。Table I 的 180 次、Table II 的 240 次均完成。
+
+## v1.18 A2 路由停滞诊断
+
+用 v1.17 的原始 A2 种子 1702 重跑。第 61 步出现最后一次到达，第 62 步第 17 号液滴入场，之后在途数量保持 6。从第 70 步到第 500 步，每四步重复同一组液滴编号、上一拍位置、当前位置、目标和移动。两种轨迹模式分别校验了这些事件及原基准的完成量。 [原始运行轨迹](benchmarks/table_v_v1_18/a2_1702_trace.csv)
+
+| 控制步 | 液滴 | 想走的格子 | 拒绝原因 |
+| --- | ---: | --- | --- |
+| 70 | 3 | (11,10) | 太靠近 8 号液滴上一拍的 (12,10) |
+| 70 | 6 | (8,9) | 太靠近 17 号液滴当前的 (8,8) |
+| 71 | 8 | (11,10) | 太靠近 3 号液滴上一拍的 (10,10) |
+| 71 | 11 | (8,13) | 固定障碍 |
+
+3 号想往东，8 号想往西，两者在狭窄区域互相挡住。四拍内其他液滴也重复了相同动作。[四拍的候选格检查](benchmarks/table_v_v1_18/a2_cycle_candidates.csv) 中，`near_current`、`near_previous`、`near_planned` 分别表示与当前、上一拍或本拍已安排的位置过近。通过检查的候选格按“当前代价 / 前瞻代价 / 是否折返”记录。`matching_droplets` 列出与该拒绝原因及间距阈值相符的液滴。
+
+从原第 71 步的阵列状态提取快照，移除第 16 号液滴和 3 个矩形。剩下 5 滴、7 个障碍，一开始全部入场，只保留这 5 条任务。从新第 2 步起仍重复原来的四拍动作，跑 80 步都没有到达。另有一条通过当前、上一拍及本拍相互间距检查的合法路线。先让 8 号用 4 步退到 (14,8)，由 3 号先过。第 3、6、11、8、17 号分别在第 20、27、46、73、96 步到达。这条路线用于证明缩减后的案例可解。 [缩减输入](benchmarks/table_v_v1_18/a2_stall.txt) · [缩减轨迹](benchmarks/table_v_v1_18/a2_stall_trace.csv) · [96 步路线](benchmarks/table_v_v1_18/legal_witness.csv)
+
+`dmf_router_benchmark.exe` 增加诊断参数 `--trace workloads.txt CASE SEED trace.csv [DROPLET]`。轨迹记录所有在途液滴的位置和动作，指定液滴编号时再额外记录它的候选格检查。工作负载中 `task` 行末允许指定液滴编号，省略时沿用任务顺序。可用 `python benchmarks/router_stall_diagnosis.py` 接收编译好的基准程序路径和结果目录，复跑原始案例、缩减案例和 96 步路线校验。
+
+Release 共 39 项 CTest 通过。原 Table V 小规模对照的 20 行结果在计算耗时以外保持一致。开启轨迹或单独观察任一在途液滴时，原案例的动作序列、到达与任务统计一致。
 
 ## 编译与运行
 

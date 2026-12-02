@@ -1,0 +1,17 @@
+# A2 seed 1702, entry positions from the beginning of step 71.
+# Droplet 16 and three rectangles were removed while preserving the visible cycle.
+# task STEP SOURCE_X SOURCE_Y TARGET_X TARGET_Y DROPLET
+case A2_stall 1702 20 20 80 5 2
+block 9 5 5 3
+block 12 11 3 2
+block 4 10 3 5
+block 8 12 4 5
+block 9 8 5 2
+block 15 13 5 5
+block 8 0 4 5
+task 1 10 11 19 4 3
+task 1 7 10 14 10 6
+task 1 12 10 2 7 8
+task 1 7 13 15 4 11
+task 1 7 8 19 1 17
+end

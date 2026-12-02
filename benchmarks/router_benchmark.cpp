@@ -1,6 +1,8 @@
 #include "dmf/router.hpp"
 #include "router_workload.hpp"
 
+#include <algorithm>
+#include <charconv>
 #include <chrono>
 #include <deque>
 #include <filesystem>
@@ -156,7 +158,43 @@ long long elapsedNs(Clock::time_point start) {
     return std::chrono::duration_cast<std::chrono::nanoseconds>(Clock::now() - start).count();
 }
 
-Result run(const RoutingWorkload& workload, Method method) {
+struct TraceOutput {
+    std::ostream& stream;
+    RouteDecisionTrace decision;
+
+    void writeStep(int step, const std::vector<MoveCommand>& moves, const DropletPositions& previous,
+                   const DropletPositions& targets, const std::vector<RoutingTask>& added,
+                   const std::set<DropletId>& arrivals, int completed, std::size_t queued) {
+        for (const auto& move : moves) {
+            const bool admitted = std::any_of(added.begin(), added.end(),
+                [&](const RoutingTask& task) { return task.droplet == move.droplet; });
+            const auto old = previous.find(move.droplet);
+            const auto before = old == previous.end() ? move.from : old->second;
+            const auto target = targets.at(move.droplet);
+            stream << step << ',' << move.droplet << ',' << before.x << ',' << before.y
+                   << ',' << move.from.x << ',' << move.from.y << ',' << move.to.x << ',' << move.to.y
+                   << ',' << target.x << ',' << target.y << ',' << admitted
+                   << ',' << arrivals.count(move.droplet) << ',' << completed << ',' << queued << ',';
+            if (move.droplet == decision.droplet) stream << decision.action;
+            stream << ',';
+            if (move.droplet == decision.droplet) {
+                const char* separator = "";
+                for (const auto& candidate : decision.candidates) {
+                    stream << separator << candidate.point.x << ':' << candidate.point.y << '=';
+                    if (candidate.rejection.empty()) {
+                        stream << candidate.cost << '/' << candidate.future_cost << '/' << candidate.backtracks;
+                    } else {
+                        stream << candidate.rejection;
+                    }
+                    separator = ";";
+                }
+            }
+            stream << '\n';
+        }
+    }
+};
+
+Result run(const RoutingWorkload& workload, Method method, TraceOutput* trace = nullptr) {
     const RouteGrid grid(workload);
     const int separation = workload.separation;
     DropletPositions positions;
@@ -180,8 +218,8 @@ Result run(const RoutingWorkload& workload, Method method) {
         std::vector<RoutingTask> added;
         for (auto request = queue.begin(); request != queue.end() &&
              positions.size() < static_cast<std::size_t>(workload.capacity);) {
-            const auto id = static_cast<DropletId>(*request + 1);
             const auto& task = workload.requests[*request];
+            const auto id = task.droplet == 0 ? static_cast<DropletId>(*request + 1) : task.droplet;
             if (!clearOfCurrentAndPrevious(task.source, id, positions, previous, separation)) {
                 ++request;
                 continue;
@@ -208,10 +246,11 @@ Result run(const RoutingWorkload& workload, Method method) {
             result.setup_ns += elapsedNs(start);
         }
         const auto start = Clock::now();
-        const auto moves = router ? router->planStep() : astar.planStep(positions, previous);
+        const auto moves = router
+            ? router->planStep(trace && trace->decision.droplet != 0 ? &trace->decision : nullptr)
+            : astar.planStep(positions, previous);
         result.decision_ns += elapsedNs(start);
         auto proposed = verifiedPositions(moves, grid, positions, previous, separation);
-        previous = positions;
 
         bool any_moved = false;
         std::set<DropletId> arrivals;
@@ -224,6 +263,11 @@ Result run(const RoutingWorkload& workload, Method method) {
             if (move.to == targets.at(move.droplet)) arrivals.insert(move.droplet);
         }
         if (!any_moved) ++result.motionless_busy_steps;
+        if (trace) {
+            trace->writeStep(step, moves, previous, targets, added, arrivals,
+                             result.completed + static_cast<int>(arrivals.size()), queue.size());
+        }
+        previous = positions;
         if (router) {
             std::vector<MoveFeedback> feedback;
             for (const auto& move : moves) feedback.push_back({move.droplet, move.to});
@@ -311,10 +355,59 @@ void writeResults(std::ostream& out, const std::vector<RoutingWorkload>& workloa
     }
 }
 
+void requireDistinctFiles(const char* input_path, const char* output_path) {
+    std::error_code path_error;
+    if (std::filesystem::equivalent(input_path, output_path, path_error)) {
+        throw std::invalid_argument("inputs and results must be different files");
+    }
+}
+
+int integerArg(std::string_view argument) {
+    int value = 0;
+    const auto result = std::from_chars(argument.data(), argument.data() + argument.size(), value);
+    if (result.ec != std::errc{} || result.ptr != argument.data() + argument.size()) {
+        throw std::invalid_argument("trace seed and watched droplet must be integers");
+    }
+    return value;
+}
+
+int runTrace(int argc, char** argv) {
+    if (argc < 6 || argc > 7) {
+        std::cerr << "usage: dmf_router_benchmark --trace workloads.txt CASE SEED trace.csv [DROPLET]\n";
+        return 2;
+    }
+    const auto seed = integerArg(argv[4]);
+    const auto watched = argc == 7 ? integerArg(argv[6]) : 0;
+    if (argc == 7 && watched <= 0) throw std::invalid_argument("watched droplet must be positive");
+    std::ifstream input(argv[2]);
+    if (!input) throw std::runtime_error("cannot read trace inputs");
+    const auto workloads = loadRoutingWorkloads(input);
+    const auto workload = std::find_if(workloads.begin(), workloads.end(), [&](const auto& candidate) {
+        return candidate.name == argv[3] && candidate.seed == seed;
+    });
+    if (workload == workloads.end()) throw std::invalid_argument("trace case and seed not found");
+    requireDistinctFiles(argv[2], argv[5]);
+    std::ofstream output(argv[5]);
+    if (!output) throw std::runtime_error("cannot open trace output");
+    output << "step,droplet,previous_x,previous_y,from_x,from_y,to_x,to_y,target_x,target_y,"
+              "admitted,arrived,completed_total,queued,action,candidates\n";
+    TraceOutput trace{output, RouteDecisionTrace{watched}};
+    const auto result = run(*workload, Method::CostField, &trace);
+    output.close();
+    if (!output) throw std::runtime_error("cannot write trace output");
+    std::cout << "trace " << workload->name << ' ' << workload->seed << " completed=" << result.completed
+              << " last_arrival=" << result.last_arrival_step << " queued=" << result.queued
+              << " in_flight=" << result.in_flight << " moved_steps=" << result.moved_droplet_steps
+              << " waiting_steps=" << result.waiting_droplet_steps
+              << " motionless_busy_steps=" << result.motionless_busy_steps << '\n';
+    return 0;
+}
+
 }  // namespace
 
 int main(int argc, char** argv) {
     try {
+        if (argc >= 2 && std::string_view(argv[1]) == "--trace") return runTrace(argc, argv);
         if (argc == 2 && std::string_view(argv[1]) == "--self-check") {
             selfCheck();
             std::cout << "router benchmark self-check: passed (detour, opposing routes, queued request)\n";
@@ -329,10 +422,7 @@ int main(int argc, char** argv) {
         std::ifstream input(input_path);
         if (!input) throw std::runtime_error("cannot read benchmark inputs");
         const auto workloads = loadRoutingWorkloads(input);
-        std::error_code path_error;
-        if (std::filesystem::equivalent(input_path, output_path, path_error)) {
-            throw std::invalid_argument("inputs and results must be different files");
-        }
+        requireDistinctFiles(input_path, output_path);
         std::ofstream output(output_path);
         if (!output) throw std::runtime_error("cannot open benchmark output");
         writeResults(output, workloads);

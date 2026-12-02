@@ -63,6 +63,7 @@ std::vector<RoutingWorkload> loadRoutingWorkloads(std::istream& input) {
     std::vector<RoutingWorkload> workloads;
     std::optional<RoutingWorkload> workload;
     std::set<std::pair<std::string, int>> names;
+    std::set<DropletId> droplets;
     std::string line;
     int line_number = 0;
     while (std::getline(input, line)) {
@@ -85,6 +86,7 @@ std::vector<RoutingWorkload> loadRoutingWorkloads(std::istream& input) {
                 fail("expected case NAME SEED WIDTH HEIGHT STEPS CAPACITY SEPARATION");
             }
             if (!names.emplace(header.name, header.seed).second) fail("duplicate case and seed");
+            droplets.clear();
             workload = std::move(header);
         } else if (kind == "block" && workload) {
             Rectangle obstacle{};
@@ -95,7 +97,13 @@ std::vector<RoutingWorkload> loadRoutingWorkloads(std::istream& input) {
         } else if (kind == "task" && workload) {
             RouteRequest task{};
             if (!(row >> task.release_step >> task.source.x >> task.source.y >> task.target.x >> task.target.y)) {
-                fail("expected task STEP SOURCE_X SOURCE_Y TARGET_X TARGET_Y");
+                fail("expected task STEP SOURCE_X SOURCE_Y TARGET_X TARGET_Y [DROPLET]");
+            }
+            row >> std::ws;
+            if (row.eof()) task.droplet = static_cast<DropletId>(workload->requests.size() + 1);
+            else if (!(row >> task.droplet)) fail("invalid droplet id");
+            if (task.droplet <= 0 || !droplets.insert(task.droplet).second) {
+                fail("droplet id must be positive and unique in the case");
             }
             if (task.release_step < 1 || task.release_step > workload->steps ||
                 (!workload->requests.empty() && task.release_step < workload->requests.back().release_step) ||
