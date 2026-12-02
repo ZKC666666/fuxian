@@ -1,0 +1,11 @@
+# Step 2 targets the destination, step 3 targets the droplet, and steps 4 and 8 close and reopen the corridor.
+case corridor 2100 9 3 24 1 2
+limits 2 3 0 100
+block 0 0 9 1
+block 0 2 9 1
+task 1 0 1 8 1
+add 2 8 1 1 1
+add 3 2 1 1 1
+add 4 4 1 1 1
+remove 8 4 1 1 1
+end

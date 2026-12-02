@@ -79,7 +79,8 @@ target_link_libraries(dmf_field_benchmark PRIVATE dmf_core)
 add_executable(dmf_router_benchmark benchmarks/router_benchmark.cpp benchmarks/router_workload.cpp)
 target_link_libraries(dmf_router_benchmark PRIVATE dmf_core)
 target_compile_definitions(dmf_router_benchmark PRIVATE
-  DMF_ROUTER_WORKLOAD_PATH="${CMAKE_CURRENT_SOURCE_DIR}/benchmarks/table_v_v1_17/workloads.txt")
+  DMF_ROUTER_WORKLOAD_PATH="${CMAKE_CURRENT_SOURCE_DIR}/benchmarks/table_v_v1_17/workloads.txt"
+  DMF_ROUTER_DYNAMIC_CHECK_PATH="${CMAKE_CURRENT_SOURCE_DIR}/benchmarks/table_vi_v1_21/corridor.txt")
 
 foreach(target dmf_core am_dmf dmf_parallel_experiments
                dmf_paper_parallel_experiments dmf_paper_table_ii dmf_custom_route dmf_runtime_tests
