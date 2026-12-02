@@ -2,7 +2,7 @@
 
 本工程依据论文 [A Two-Layer Decoupled Synthesis Framework for Uncertain Biochemical Protocols on Active-Matrix Digital Microfluidic Platforms](https://doi.org/10.1109/TCAD.2026.3721419) 逐步复现。论文给出了框架和伪代码，没有公开完整实现与实验生成程序。工程使用 C++17，文档使用中文。
 
-本源码为 **v1.21：Table VI 动态障碍 B1、B2 对照**。每个正式版本都用 Git 标签保存，桌面的 `PROJECT/versions/版本号` 可独立用 Visual Studio 打开。此前的探索原型保存在 Git 标签 `v0.0-prototype`。
+本源码为 **v1.22：Table VI 动态障碍 B3～B5 对照**。每个正式版本都用 Git 标签保存，桌面的 `PROJECT/versions/版本号` 可独立用 Visual Studio 打开。此前的探索原型保存在 Git 标签 `v0.0-prototype`。
 
 ## 先理解两个图
 
@@ -767,6 +767,38 @@ benchmarks/table_vi_v1_21/workloads.txt router_v1_21.csv
 
 动态输入会额外生成 `router_v1_21.csv.events.csv`。小案例可把输入换成 `benchmarks/table_vi_v1_21/corridor.txt`，第 2、3 步尝试盖住目标和液滴的位置，第 4 步封路，第 8 步开路。同步 A* 等待四步后继续，两种策略都能通过重新开放的走廊。用 `python benchmarks/generate_table_vi_workloads.py workloads.txt` 可重建正式输入。Release 的 39 项 CTest 均通过，Table V 的 100 次回归均与已有非计时结果一致。
 
+## v1.22 Table VI 动态障碍 B3～B5 对照
+
+B3 使用 80×80 阵列、100 滴在途上限和 150～170 个障碍。它与 B2 逐条共用任务、障碍和变更请求，初始有 160 个障碍，种子为 2100～2104。B4、B5 使用 300×300 阵列，在途上限分别是 100、400 滴，障碍范围为 1,800～2,000 个，初始有 1,900 个。B4 和 B5 逐条共用输入，种子为 2200～2204。
+
+两种算法沿用 v1.21 的同步 A* 和异步代价场 Router。每套输入跑 500 步，每步提交 4 条任务。障碍覆盖率限制为 20%～40%，每步以 10% 的概率生成一次增删请求。变更生效前检查液滴当前位置和在途目标。同步 A* 和异步 Router 的液滴位置可能不同，实际生效的事件因此可能不同。每个场景跑 5 套输入，分别使用两种算法，整批重复三轮。
+
+### 实验结果
+
+| 场景 | 同步 A* 每 100 步完成 | 异步 Router 每 100 步完成 | 论文异步 Router 每 100 步完成 | 同步 A* 变化步平均耗时 | 异步 Router 变化步平均耗时 | 同步 A* 生效 / 请求 | 异步 Router 生效 / 请求 |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| B3 | 4.76 | 72.96 | 149 | 1.238 ms | 0.328 ms | 194 / 243 | 190 / 243 |
+| B4 | 13.76 | 38.96 | 45 | 12.105 ms | 1.441 ms | 227 / 227 | 226 / 227 |
+| B5 | 14.04 | 122.88 | 171 | 40.386 ms | 3.244 ms | 226 / 227 | 223 / 227 |
+
+本版完成量与耗时取首轮五套输入均值，事件数为首轮五套输入的合计。耗时只统计障碍生效的步骤，包含障碍通知或同步重规划、新任务初始化和本步移动决策。公共安全检查在计时区间外。三组中异步 Router 的吞吐量都高于同输入的同步 A*，变化步耗时也更低，与论文的方向一致。本版异步 Router 的绝对吞吐都低于原文，其中 B3 的差距最大。 [固定输入](benchmarks/table_vi_v1_22/workloads.txt) · [首轮 30 次结果](benchmarks/table_vi_v1_22/results.csv) · [逐步变更记录](benchmarks/table_vi_v1_22/results.csv.events.csv)
+
+按首轮各套输入的 P95 取均值，B3 的变化步耗时从同步 A* 的 1.521 ms 降至异步 Router 的 0.573 ms，B4 从 17.175 ms 降至 4.065 ms，B5 从 49.735 ms 降至 5.477 ms。只统计两种算法都执行的变更请求，B3、B4、B5 分别有 166、226、223 次。相应平均耗时分别为 1.245 对 0.330 ms、12.062 对 1.419 ms、40.707 对 3.231 ms，计时结论一致。
+
+三轮 90 次运行都达到了在途上限，并通过逐步安全检查和障碍覆盖率核对。同步 A* 的非计时字段三轮逐条一致。异步 Router 的每轮五套平均吞吐在 B3 为 70.40～72.96，在 B4 三轮均为 38.96，在 B5 为 122.88～123.48。 [后两轮共 60 次结果](benchmarks/table_vi_v1_22/repeat_results.csv)
+
+首轮按每 1,000 个在途液滴步归一化，B3、B4、B5 分别有约 362、820、715 次使用尚未更新的代价场辅助选择。B4、B5 三轮中同步补算次数均为 0。大阵列上旧代价场仍频繁参与选步，每步能走的格子始终按当前障碍校验。
+
+### 在 Visual Studio 复跑
+
+打开 `PROJECT/versions/v1.22`，选 Release 和 `dmf_router_benchmark.exe`。在调试启动设置中把工作目录设为本版源码目录，并传入以下参数。程序同时输出逐次结果和 `router_v1_22.csv.events.csv` 变更记录。
+
+```text
+benchmarks/table_vi_v1_22/workloads.txt router_v1_22.csv
+```
+
+运行 `python benchmarks/generate_table_vi_workloads.py --remaining workloads.txt` 可重建 B3～B5。默认参数仍然生成 v1.21 的 B1、B2 输入。Release 的 39 项 CTest 均通过。Table V 的 100 次回归与原非计时结果一致，B1、B2 的 20 次回归也通过安全检查。
+
 ## 编译与运行
 
 需要 C++17 编译器和 CMake。在已配置好编译器的终端中执行：
@@ -818,4 +850,4 @@ v0.6 已将 Mix、Detect、Output、Waste 贯穿到同一次仿真；v0.7 新增
 
 论文没有精确规定所有周期内事件的先后边界。当前固定为“本步完成的操作，其输出液滴和检测分支从下一步开始可用”；这是工程假设。`ExecutionLoop` 默认使用理想移动反馈，v0.5 允许注入失败或成功的位置反馈，但尚未接硬件反馈入口。
 
-Table V 的 A1～A10 固定障碍对照已覆盖论文列出的全部规模。Table VI 已实现 B1、B2 的动态障碍对照，B3～B5 和移动失败实验仍待完成。PIBT 改进在原论文版本稳定后单独开展。每个完成版本都同时保存 GitHub 标签和 `PROJECT/versions/版本号` 的源码副本。
+Table V 的 A1～A10 固定障碍对照和 Table VI 的 B1～B5 动态障碍对照均已覆盖论文列出的规模。下一步验证论文 Fig. 9 中移动失败对吞吐量的影响。PIBT 改进在原论文版本稳定后单独开展。每个完成版本都同时保存 GitHub 标签和 `PROJECT/versions/版本号` 的源码副本。

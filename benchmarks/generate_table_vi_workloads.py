@@ -1,4 +1,4 @@
-"""Generate fixed B1 and B2 tasks and dynamic blockage requests for Table VI."""
+"""Generate fixed tasks and dynamic blockage requests for Table VI."""
 
 import argparse
 import random
@@ -51,13 +51,22 @@ def write_changes(stream, rng, side, pool, initial, min_count, max_count):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("output", type=Path)
+    parser.add_argument("--remaining", action="store_true", help="generate B3 through B5 instead of B1 and B2")
     args = parser.parse_args()
-    cases = (("B1", 20, 6, 4, 12, 8, 16), ("B2", 80, 50, 150, 170, 160, 185))
+    # Board side, minimum and maximum blockage counts, initial count, and pool size.
+    small = (20, 4, 12, 8, 16)
+    medium = (80, 150, 170, 160, 185)
+    large = (300, 1800, 2000, 1900, 2200)
+    if args.remaining:
+        cases = (("B3", 100, medium), ("B4", 100, large), ("B5", 400, large))
+    else:
+        cases = (("B1", 6, small), ("B2", 50, medium))
     with args.output.open("w", encoding="ascii", newline="\n") as stream:
         stream.write("# limits MIN_COUNT MAX_COUNT MIN_PERCENT MAX_PERCENT\n# add/remove STEP X Y WIDTH HEIGHT\n")
-        for name, side, capacity, min_count, max_count, initial_count, pool_size in cases:
+        for name, capacity, (side, min_count, max_count, initial_count, pool_size) in cases:
             releases = range(1, STEPS + 1, 2) if name == "B1" else [step for step in range(1, STEPS + 1) for _ in range(4)]
-            for seed in range(2100, 2105):
+            first_seed = 2200 if side == 300 else 2100
+            for seed in range(first_seed, first_seed + 5):
                 rng = random.Random(seed)
                 pool, initial = make_pool(rng, side, pool_size, initial_count)
                 blocked = {(x, y) for sx, sy, w, h in initial for y in range(sy, sy + h) for x in range(sx, sx + w)}
