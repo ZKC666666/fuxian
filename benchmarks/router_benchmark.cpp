@@ -152,6 +152,10 @@ struct Result {
     long long waiting_droplet_steps = 0;
     long long setup_ns = 0;
     long long decision_ns = 0;
+    int peak_active_droplets = 0;
+    int steps_at_capacity = 0;
+    long long active_droplet_steps = 0;
+    long long p95_total_decision_ns = 0;
 };
 
 long long elapsedNs(Clock::time_point start) {
@@ -207,6 +211,7 @@ Result run(const RoutingWorkload& workload, Method method, TraceOutput* trace = 
         router->setBlockages(grid.blockageCells());
     }
     Result result;
+    std::vector<long long> step_decision_ns(workload.steps, 0);
     std::deque<std::size_t> queue;
     std::size_t next_request = 0;
     for (int step = 1; step <= workload.steps; ++step) {
@@ -230,12 +235,17 @@ Result run(const RoutingWorkload& workload, Method method, TraceOutput* trace = 
             request = queue.erase(request);
         }
         result.admitted += static_cast<int>(added.size());
+        const int active = static_cast<int>(positions.size());
+        result.peak_active_droplets = std::max(result.peak_active_droplets, active);
+        result.active_droplet_steps += active;
+        if (active == workload.capacity) ++result.steps_at_capacity;
         if (positions.empty()) {
             previous.clear();
             if (router) router->recordIdleStep();
             continue;
         }
 
+        long long setup_ns = 0;
         if (!added.empty()) {
             const auto start = Clock::now();
             if (router) {
@@ -243,13 +253,16 @@ Result run(const RoutingWorkload& workload, Method method, TraceOutput* trace = 
             } else {
                 astar.addTasks(added, positions);
             }
-            result.setup_ns += elapsedNs(start);
+            setup_ns = elapsedNs(start);
         }
         const auto start = Clock::now();
         const auto moves = router
             ? router->planStep(trace && trace->decision.droplet != 0 ? &trace->decision : nullptr)
             : astar.planStep(positions, previous);
-        result.decision_ns += elapsedNs(start);
+        const auto decision_ns = elapsedNs(start);
+        result.setup_ns += setup_ns;
+        result.decision_ns += decision_ns;
+        step_decision_ns[step - 1] = setup_ns + decision_ns;
         auto proposed = verifiedPositions(moves, grid, positions, previous, separation);
 
         bool any_moved = false;
@@ -295,6 +308,10 @@ Result run(const RoutingWorkload& workload, Method method, TraceOutput* trace = 
     result.queued = static_cast<int>(queue.size());
     result.in_flight = static_cast<int>(positions.size());
     result.last_completion_gap = workload.steps - result.last_arrival_step;
+    // Nearest-rank 95th percentile, including idle steps with zero decision time.
+    const auto p95 = step_decision_ns.end() - step_decision_ns.size() / 20 - 1;
+    std::nth_element(step_decision_ns.begin(), p95, step_decision_ns.end());
+    result.p95_total_decision_ns = *p95;
     if (next_request != workload.requests.size() ||
         result.queued + result.admitted != static_cast<int>(next_request) ||
         result.in_flight + result.completed != result.admitted) {
@@ -317,6 +334,9 @@ void selfCheck() {
         require(routed.completed == 1 && routed.last_arrival_step == 8 &&
                     routed.moved_droplet_steps == 8 && routed.waiting_droplet_steps == 0,
                 "single droplet should make the 8-step detour around the rectangle");
+        require(routed.peak_active_droplets == 1 && routed.active_droplet_steps == 8 &&
+                    routed.steps_at_capacity == 8,
+                "occupancy should count the arrival step and exclude the two idle steps");
         const auto capacity = run(queued, method);
         require(capacity.admitted == 1 && capacity.completed == 1 && capacity.queued == 1,
                 "capacity-limited simulation lost a queued request");
@@ -334,7 +354,8 @@ void writeResults(std::ostream& out, const std::vector<RoutingWorkload>& workloa
     out << "case,seed,width,height,steps,capacity,separation,rectangles,offered,method,"
            "admitted,completed,queued,in_flight,last_arrival_step,steps_since_last_arrival,"
            "motionless_busy_steps,moved_droplet_steps,waiting_droplet_steps,"
-           "throughput_per_100_steps,mean_new_task_us,mean_move_decision_us,mean_total_decision_us\n";
+           "throughput_per_100_steps,mean_new_task_us,mean_move_decision_us,mean_total_decision_us,"
+           "peak_active_droplets,mean_active_droplets,steps_at_capacity,p95_total_decision_us\n";
     out << std::fixed << std::setprecision(4);
     for (const auto& workload : workloads) {
         for (const auto method : {Method::WaitingAStar, Method::CostField}) {
@@ -350,7 +371,10 @@ void writeResults(std::ostream& out, const std::vector<RoutingWorkload>& workloa
                 << ',' << 100.0 * r.completed / workload.steps
                 << ',' << r.setup_ns / nanoseconds_per_average_us
                 << ',' << r.decision_ns / nanoseconds_per_average_us
-                << ',' << (r.setup_ns + r.decision_ns) / nanoseconds_per_average_us << '\n';
+                << ',' << (r.setup_ns + r.decision_ns) / nanoseconds_per_average_us
+                << ',' << r.peak_active_droplets
+                << ',' << static_cast<double>(r.active_droplet_steps) / workload.steps
+                << ',' << r.steps_at_capacity << ',' << r.p95_total_decision_ns / 1000.0 << '\n';
         }
     }
 }
