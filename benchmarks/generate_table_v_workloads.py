@@ -31,11 +31,11 @@ def largest_component(cells):
     return [point for point in cells if point in largest]
 
 
-def make_layout(rng, side, count, *, require_all_connected):
+def make_layout(rng, side, count, *, require_all_connected, max_draws):
     grid = [(x, y) for y in range(side) for x in range(side)]
     for _ in range(100):
         rectangles, blocked = [], set()
-        for _ in range(500):
+        for _ in range(max_draws):
             if len(rectangles) == count:
                 break
             width, height = rng.randint(2, 5), rng.randint(2, 5)
@@ -50,30 +50,41 @@ def make_layout(rng, side, count, *, require_all_connected):
         free = largest_component(open_cells)
         if len(free) >= 2 and (not require_all_connected or len(free) == len(open_cells)):
             return rectangles, free
-    raise RuntimeError("Could not generate a connected layout with nonoverlapping blockages")
+    raise RuntimeError(f"Could not place {count} nonoverlapping blockages on a usable {side} by {side} grid")
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("output", type=Path)
-    parser.add_argument("--medium", action="store_true", help="generate A3 through A6 on an 80 by 80 grid")
+    scale = parser.add_mutually_exclusive_group()
+    scale.add_argument("--medium", action="store_true", help="generate A3 through A6 on an 80 by 80 grid")
+    scale.add_argument("--large", action="store_true", help="generate A7 through A10 on a 300 by 300 grid")
     args = parser.parse_args()
-    if args.medium:
+    if args.large:
+        side, seeds = 300, range(2000, 2005)
+        cases = (("A7", 393, 100), ("A8", 2000, 100), ("A9", 393, 400), ("A10", 2000, 400))
+    elif args.medium:
         side, seeds = 80, range(1900, 1905)
         cases = (("A3", 28, 50), ("A4", 160, 50), ("A5", 28, 100), ("A6", 160, 100))
-        releases = [step for step in range(1, STEPS + 1) for _ in range(4)]
     else:
         side, seeds = 20, range(1700, 1705)
         cases = (("A1", 1, 6), ("A2", 10, 6))
+    small = not (args.medium or args.large)
+    if small:
         releases = range(1, STEPS + 1, 2)
+    else:
+        releases = [step for step in range(1, STEPS + 1) for _ in range(4)]
 
     with args.output.open("w", encoding="ascii", newline="\n") as stream:
         stream.write("# case NAME SEED WIDTH HEIGHT STEPS CAPACITY SEPARATION\n")
         stream.write("# block X Y WIDTH HEIGHT\n# task STEP SOURCE_X SOURCE_Y TARGET_X TARGET_Y\n")
         for name, count, capacity in cases:
+            max_draws = 10 * count if args.large else 500
             for seed in seeds:
                 rng = random.Random(seed)
-                blocks, free = make_layout(rng, side, count, require_all_connected=not args.medium)
+                blocks, free = make_layout(
+                    rng, side, count, require_all_connected=small, max_draws=max_draws
+                )
                 stream.write(f"\ncase {name} {seed} {side} {side} {STEPS} {capacity} {SEPARATION}\n")
                 for x, y, width, height in blocks:
                     stream.write(f"block {x} {y} {width} {height}\n")
