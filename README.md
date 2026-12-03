@@ -2,7 +2,7 @@
 
 本工程依据论文 [A Two-Layer Decoupled Synthesis Framework for Uncertain Biochemical Protocols on Active-Matrix Digital Microfluidic Platforms](https://doi.org/10.1109/TCAD.2026.3721419) 逐步复现。论文给出了框架和伪代码，没有公开完整实现与实验生成程序。工程使用 C++17，文档使用中文。
 
-本源码为 **v1.24：Table III 的 Puddle 最小对照**。每个正式版本都用 Git 标签保存，桌面的 `PROJECT/versions/版本号` 可独立用 Visual Studio 打开。此前的探索原型保存在 Git 标签 `v0.0-prototype`。
+本源码为 **v1.25：Table III 的 Puddle 合并选址对照**。每个正式版本都用 Git 标签保存，桌面的 `PROJECT/versions/版本号` 可独立用 Visual Studio 打开。此前的探索原型保存在 Git 标签 `v0.0-prototype`。
 
 ## 先理解两个图
 
@@ -849,6 +849,38 @@ git -C C:/path/to/puddle checkout a298abc15d8dd2215477ad171f830c04f3314e1f
 ```
 
 Puddle 原有的单滴移动和并行混合测试均通过。C++ 的 39 项 Release CTest 全部通过，Table I 的 180 次运行与已有非计时结果一致，Table II 的 240 次运行全部完成。
+
+## v1.25 Table III 的 Puddle 合并选址对照
+
+复用 v1.24 的 16×16 阵列、两组混合和全部走 Output 的输入。对照组使用 Puddle 默认选址，实验组只给两组的 `Combine` 指定固定位置 `(3,3)` 和 `(9,9)`，这是 v1.24 C++ 案例中两个 Mix 模块的左上角。坐标写作 `(x,y)`。两边都使用 Puddle 原有的 1×3 合并区域和液滴尺寸，合并、搅动、检测和输出的时长相同。搅动和后续操作仍按原方式选址。 [默认轨迹](benchmarks/table_iii_v1_24/puddle_trace.json) · [固定位置轨迹](benchmarks/table_iii_v1_25/puddle_near_inlets_trace.json)
+
+| Puddle 选址 | 第几步合并 | 合并后到搅动前的输运 | 第几步开始搅动 | 两滴移出 | 总步数 |
+| --- | ---: | ---: | ---: | --- | ---: |
+| 默认 | 31 | 2 步 | 34 | 64、76 | 76 |
+| 固定 | 13 | 20 步 | 34 | 64、76 | 76 |
+
+| 液滴 | 默认移动 | 默认原地等待 | 固定移动 | 固定原地等待 |
+| --- | ---: | ---: | ---: | ---: |
+| 第 1 组，入口 `(0,3)` | 7 | 22 | 5 | 6 |
+| 第 1 组，入口 `(0,5)` | 11 | 18 | 9 | 2 |
+| 第 2 组，入口 `(15,9)` | 22 | 7 | 8 | 3 |
+| 第 2 组，入口 `(15,11)` | 26 | 3 | 8 | 3 |
+
+移动和等待从第 1 步末液滴出现之后开始计，截止到合并前一刻。每格是单滴的步数，四滴同时输运。两组使用相同规则，且两次都在同一步完成各自的合并操作。 [逐滴数据](benchmarks/table_iii_v1_25/movement_comparison.csv)
+
+**固定合并位置缩短了输入到合并的输运，但这套输入的总步数仍为 76。** 搅动区域仍位于左上方，合并后的两滴还要去那里，合并前提前的 18 步在合并到搅动这段全部补回。两条轨迹从第 34 步起完全一致。本版测到的是这套输入中单独调整合并位置的效果。Table III 后续可以检查合并和搅动的选址怎样互相影响。
+
+### 复跑
+
+沿用 v1.24 的 Puddle 构建环境。在本版源码目录执行：
+
+```powershell
+./benchmarks/table_iii_v1_24/run_puddle_pilot.ps1 -PuddleCheckout C:/path/to/puddle -Trace default.json
+./benchmarks/table_iii_v1_24/run_puddle_pilot.ps1 -PuddleCheckout C:/path/to/puddle -Trace fixed.json -Placement near-inlets
+python benchmarks/table_iii_v1_25/analyze_placement.py default.json fixed.json movement_comparison.csv
+```
+
+脚本检查两条轨迹的边界、逐步移动、液滴间距和两次输出。默认位置的 76 条记录与 v1.24 一致，固定位置重跑的原始轨迹也完全一致。
 
 ## 编译与运行
 

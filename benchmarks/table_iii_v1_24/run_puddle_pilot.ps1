@@ -1,7 +1,8 @@
 param(
     [Parameter(Mandatory)][string]$PuddleCheckout,
     [Parameter(Mandatory)][string]$Trace,
-    [string]$Cargo = 'cargo'
+    [string]$Cargo = 'cargo',
+    [ValidateSet('default', 'near-inlets')][string]$Placement = 'default'
 )
 
 $ErrorActionPreference = 'Stop'
@@ -19,6 +20,8 @@ $core = Join-Path $checkout 'puddle-core'
 $parent = (Get-Item -LiteralPath (Split-Path -Parent $checkout)).FullName
 $stage = New-Item -ItemType Directory -Path (Join-Path $parent ('puddle-core-run-' + [Guid]::NewGuid().ToString('N')))
 $fixture = Join-Path $PSScriptRoot 'scenario1.txt'
+$exampleArgs = @($fixture, $tracePath)
+if ($Placement -eq 'near-inlets') { $exampleArgs += 'near-inlets' }
 Push-Location -LiteralPath $stage.FullName
 try {
     $examples = New-Item -ItemType Directory -Path (Join-Path $stage.FullName 'examples')
@@ -27,7 +30,7 @@ try {
     Copy-Item -LiteralPath (Join-Path $PSScriptRoot 'puddle.Cargo.lock') -Destination (Join-Path $stage.FullName 'Cargo.lock')
     Copy-Item -LiteralPath (Join-Path $PSScriptRoot 'puddle_pilot.rs') -Destination $examplePath
     & $cargoCommand run --locked --release --target-dir (Join-Path $parent 'puddle-build') `
-        --example table_iii_scenario1 -- $fixture $tracePath
+        --example table_iii_scenario1 -- @exampleArgs
     if ($LASTEXITCODE -ne 0) { throw "Puddle exited with code $LASTEXITCODE." }
 } finally {
     Pop-Location

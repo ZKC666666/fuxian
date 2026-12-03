@@ -6,7 +6,7 @@ use std::{
 };
 
 use puddle_core::{
-    command::{Command, CommandRequest, Input, Output, RunStatus},
+    command::{Agitate, Combine, Command, CommandRequest, Input, Output, RunStatus},
     grid::{gridview::GridSubView, location::yx, DropletId, Grid, GridView, Location, Peripheral},
     plan::{graph::Graph, sched::SchedError, PlanError, Planner},
     prelude::Executor,
@@ -112,6 +112,44 @@ fn board(settings: &Settings) -> Grid {
     grid
 }
 
+#[derive(Debug)]
+struct FixedCombine {
+    native: Combine,
+    offset: Location,
+}
+
+impl Command for FixedCombine {
+    fn input_droplets(&self) -> Vec<DropletId> {
+        self.native.input_droplets()
+    }
+
+    fn output_droplets(&self) -> Vec<DropletId> {
+        self.native.output_droplets()
+    }
+
+    fn request(&self, view: &GridView) -> CommandRequest {
+        let mut request = self.native.request(view);
+        // Upstream's fixed-offset path checks spacing from placed commands,
+        // but does not validate the cells against the board.
+        for (relative, electrode) in request.shape.locations() {
+            let target = relative + self.offset;
+            assert!(
+                view.grid
+                    .get_cell(target)
+                    .map_or(false, |cell| electrode.is_compatible(cell)),
+                "invalid fixed Combine cell {:?}",
+                target
+            );
+        }
+        request.offset = Some(self.offset);
+        request
+    }
+
+    fn run(&mut self, view: &mut GridSubView) -> RunStatus {
+        self.native.run(view)
+    }
+}
+
 // The published API has no Detect. This simulated operation keeps the droplet
 // pinned at the selected location for the specified number of execution ticks.
 #[derive(Debug)]
@@ -157,21 +195,29 @@ fn add_mix(
     b: DropletId,
     merged: DropletId,
     mixed: DropletId,
+    combine_offset: Option<Location>,
 ) -> Result<(), Error> {
+    let native = Combine::new(a, b, merged)?;
+    let combine: Box<dyn Command> = match combine_offset {
+        Some(offset) => Box::new(FixedCombine { native, offset }),
+        None => Box::new(native),
+    };
     graph
-        .add_command(Box::new(puddle_core::command::Combine::new(a, b, merged)?))
+        .add_command(combine)
         .map_err(|error| format!("add Combine: {:?}", error))?;
     graph
-        .add_command(Box::new(puddle_core::command::Agitate::new(merged, mixed)?))
+        .add_command(Box::new(Agitate::new(merged, mixed)?))
         .map_err(|error| format!("add Agitate: {:?}", error))?;
     Ok(())
 }
 
 fn run() -> Result<(), Error> {
     let args: Vec<_> = env::args_os().collect();
-    if args.len() != 3 {
-        return Err("usage: table_iii_pilot SCENARIO TRACE_JSON".into());
-    }
+    let combine_offsets = match args.len() {
+        3 => [None, None],
+        4 if args[3] == "near-inlets" => [Some(yx(3, 3)), Some(yx(9, 9))],
+        _ => return Err("usage: table_iii_pilot SCENARIO TRACE_JSON [near-inlets]".into()),
+    };
     let settings = Settings::read(Path::new(&args[1]))?;
     let grid = board(&settings);
     let id = |id| DropletId { id, process_id: 0 };
@@ -186,11 +232,18 @@ fn run() -> Result<(), Error> {
             )?))
             .map_err(|error| format!("add Input: {:?}", error))?;
     }
-    for group in 0..2 {
+    for (group, offset) in combine_offsets.iter().copied().enumerate() {
         let merged = id(4 + 3 * group);
         let mixed = id(5 + 3 * group);
         let detected = id(6 + 3 * group);
-        add_mix(&mut graph, id(2 * group), id(2 * group + 1), merged, mixed)?;
+        add_mix(
+            &mut graph,
+            id(2 * group),
+            id(2 * group + 1),
+            merged,
+            mixed,
+            offset,
+        )?;
         graph
             .add_command(Box::new(FixedDetect {
                 input: mixed,
