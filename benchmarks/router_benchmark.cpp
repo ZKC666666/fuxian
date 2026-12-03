@@ -2,6 +2,7 @@
 #include "router_workload.hpp"
 
 #include <algorithm>
+#include <array>
 #include <charconv>
 #include <chrono>
 #include <deque>
@@ -12,8 +13,10 @@
 #include <iostream>
 #include <limits>
 #include <map>
+#include <numeric>
 #include <optional>
 #include <queue>
+#include <random>
 #include <set>
 #include <stdexcept>
 #include <string_view>
@@ -26,6 +29,7 @@ namespace {
 using namespace dmf;
 using namespace dmf::benchmark;
 using Clock = std::chrono::steady_clock;
+using MovementFailure = std::function<bool(const MoveCommand&)>;
 
 enum class Method { WaitingAStar, CostField, AsyncCostField };
 
@@ -166,6 +170,7 @@ struct Result {
     int motionless_busy_steps = 0;
     long long moved_droplet_steps = 0;
     long long waiting_droplet_steps = 0;
+    long long failed_moves = 0;
     long long setup_ns = 0;
     long long decision_ns = 0;
     int peak_active_droplets = 0;
@@ -226,7 +231,8 @@ struct TraceOutput {
     }
 };
 
-Result run(const RoutingWorkload& workload, Method method, TraceOutput* trace = nullptr) {
+Result run(const RoutingWorkload& workload, Method method, TraceOutput* trace = nullptr,
+           const MovementFailure& fails = {}) {
     RouteGrid grid(workload);
     const int separation = workload.separation;
     DropletPositions positions;
@@ -303,7 +309,7 @@ Result run(const RoutingWorkload& workload, Method method, TraceOutput* trace = 
             setup_ns = elapsedNs(start);
         }
         const auto start = Clock::now();
-        const auto moves = router
+        auto planned = router
             ? router->planStep(trace && trace->decision.droplet != 0 ? &trace->decision : nullptr)
             : astar.planStep(positions, previous);
         const auto decision_ns = elapsedNs(start);
@@ -314,7 +320,18 @@ Result run(const RoutingWorkload& workload, Method method, TraceOutput* trace = 
             applied_change->setup_ns = setup_ns;
             applied_change->decision_ns = decision_ns;
         }
-        auto proposed = verifiedPositions(moves, grid, positions, previous, separation);
+        auto observed = verifiedPositions(planned, grid, positions, previous, separation);
+        auto moves = std::move(planned);
+        if (fails) {
+            bool movement_failed = false;
+            for (auto& move : moves) {
+                if (move.from == move.to || !fails(move)) continue;
+                move.to = move.from;
+                ++result.failed_moves;
+                movement_failed = true;
+            }
+            if (movement_failed) observed = verifiedPositions(moves, grid, positions, previous, separation);
+        }
 
         bool any_moved = false;
         std::set<DropletId> arrivals;
@@ -341,12 +358,12 @@ Result run(const RoutingWorkload& workload, Method method, TraceOutput* trace = 
                     throw std::logic_error("wrong arrival identity");
                 }
             }
-            if (confirmed != arrivals || proposed != positions) {
+            if (confirmed != arrivals || observed != positions) {
                 throw std::logic_error("Router feedback did not match verified positions and arrivals");
             }
         } else {
             astar.acceptMoves(moves, arrivals);
-            positions = std::move(proposed);
+            positions = std::move(observed);
         }
 
         if (!arrivals.empty()) result.last_arrival_step = step;
@@ -377,7 +394,29 @@ void require(bool condition, const char* failure) {
     if (!condition) throw std::logic_error(failure);
 }
 
+void checkFailedArrival() {
+    RoutingWorkload example{"failed_arrival", 0, 5, 5, 2, 2, 2, {},
+                            {{1, {0, 0}, {2, 0}, 1}, {1, {0, 4}, {2, 4}, 2}}};
+    const auto fail_first_arrival = [failed = false](const MoveCommand& move) mutable {
+        if (move.droplet != 1 || !(move.to == Point{2, 0})) return false;
+        require(move.from == Point{1, 0}, "a retry must start from the last observed position");
+        return !std::exchange(failed, true);
+    };
+    const auto after_failure = run(example, Method::CostField, nullptr, fail_first_arrival);
+    require(after_failure.completed == 1 && after_failure.in_flight == 1 &&
+                after_failure.last_arrival_step == 2 && after_failure.failed_moves == 1 &&
+                after_failure.moved_droplet_steps == 3 && after_failure.waiting_droplet_steps == 1,
+            "a failed final move must keep its task and let the other safe move complete");
+
+    example.steps = 3;
+    const auto after_retry = run(example, Method::CostField, nullptr, fail_first_arrival);
+    require(after_retry.completed == 2 && after_retry.in_flight == 0 &&
+                after_retry.last_arrival_step == 3 && after_retry.failed_moves == 1,
+            "the task must complete only when the retry actually reaches the target");
+}
+
 void selfCheck() {
+    checkFailedArrival();
     const RoutingWorkload detour{"detour", 0, 7, 5, 10, 1, 2,
                                  {{{2, 1}, 2, 2}}, {{1, {0, 1}, {6, 1}}}};
     const RoutingWorkload queued{"queue", 0, 7, 7, 2, 1, 2,
@@ -451,12 +490,31 @@ void writeBlockageResults(std::ostream& out, std::ostream& events, const Routing
         << ',' << result.stale_field_decisions << ',' << result.field_swaps << ',' << result.synchronous_field_refreshes;
 }
 
+constexpr std::string_view routing_columns =
+    "case,seed,width,height,steps,capacity,separation,rectangles,offered,method,"
+    "admitted,completed,queued,in_flight,last_arrival_step,steps_since_last_arrival,"
+    "motionless_busy_steps,moved_droplet_steps,waiting_droplet_steps,"
+    "throughput_per_100_steps,mean_new_task_us,mean_move_decision_us,mean_total_decision_us,"
+    "peak_active_droplets,mean_active_droplets,steps_at_capacity,p95_total_decision_us";
+
+void writeRoutingResult(std::ostream& out, const RoutingWorkload& workload, std::string_view method,
+                        const Result& r) {
+    const double average_us_divisor = 1000.0 * workload.steps;
+    out << workload.name << ',' << workload.seed << ',' << workload.width << ',' << workload.height
+        << ',' << workload.steps << ',' << workload.capacity << ',' << workload.separation
+        << ',' << workload.obstacles.size() << ',' << workload.requests.size() << ',' << method
+        << ',' << r.admitted << ',' << r.completed << ',' << r.queued << ',' << r.in_flight
+        << ',' << r.last_arrival_step << ',' << r.last_completion_gap << ',' << r.motionless_busy_steps
+        << ',' << r.moved_droplet_steps << ',' << r.waiting_droplet_steps
+        << ',' << 100.0 * r.completed / workload.steps
+        << ',' << r.setup_ns / average_us_divisor << ',' << r.decision_ns / average_us_divisor
+        << ',' << (r.setup_ns + r.decision_ns) / average_us_divisor << ',' << r.peak_active_droplets
+        << ',' << static_cast<double>(r.active_droplet_steps) / workload.steps
+        << ',' << r.steps_at_capacity << ',' << r.p95_total_decision_ns / 1000.0;
+}
+
 void writeResults(std::ostream& out, const std::vector<RoutingWorkload>& workloads, std::ostream* events) {
-    out << "case,seed,width,height,steps,capacity,separation,rectangles,offered,method,"
-           "admitted,completed,queued,in_flight,last_arrival_step,steps_since_last_arrival,"
-           "motionless_busy_steps,moved_droplet_steps,waiting_droplet_steps,"
-           "throughput_per_100_steps,mean_new_task_us,mean_move_decision_us,mean_total_decision_us,"
-           "peak_active_droplets,mean_active_droplets,steps_at_capacity,p95_total_decision_us";
+    out << routing_columns;
     if (events) {
         out << ",change_requests,changes_applied,changes_skipped,mean_change_update_us,mean_change_move_us,"
                "mean_change_total_us,p95_change_total_us,stale_field_decisions,field_swaps,synchronous_field_refreshes";
@@ -471,21 +529,7 @@ void writeResults(std::ostream& out, const std::vector<RoutingWorkload>& workloa
             const auto name = method == Method::WaitingAStar ? (events ? "sync_astar" : "waiting_astar")
                                                            : (events ? "async_cost_field" : "cost_field");
             const auto r = run(workload, method);
-            const double nanoseconds_per_average_us = 1000.0 * workload.steps;
-            out << workload.name << ',' << workload.seed << ',' << workload.width << ',' << workload.height
-                << ',' << workload.steps << ',' << workload.capacity << ',' << workload.separation
-                << ',' << workload.obstacles.size() << ',' << workload.requests.size() << ','
-                << name
-                << ',' << r.admitted << ',' << r.completed << ',' << r.queued << ',' << r.in_flight
-                << ',' << r.last_arrival_step << ',' << r.last_completion_gap << ',' << r.motionless_busy_steps
-                << ',' << r.moved_droplet_steps << ',' << r.waiting_droplet_steps
-                << ',' << 100.0 * r.completed / workload.steps
-                << ',' << r.setup_ns / nanoseconds_per_average_us
-                << ',' << r.decision_ns / nanoseconds_per_average_us
-                << ',' << (r.setup_ns + r.decision_ns) / nanoseconds_per_average_us
-                << ',' << r.peak_active_droplets
-                << ',' << static_cast<double>(r.active_droplet_steps) / workload.steps
-                << ',' << r.steps_at_capacity << ',' << r.p95_total_decision_ns / 1000.0;
+            writeRoutingResult(out, workload, name, r);
             if (events) writeBlockageResults(out, *events, workload, name, r);
             out << '\n';
         }
@@ -497,6 +541,97 @@ void requireDistinctFiles(const char* input_path, const char* output_path) {
     if (std::filesystem::equivalent(input_path, output_path, path_error)) {
         throw std::invalid_argument("inputs and results must be different files");
     }
+}
+
+struct FailureProfile {
+    std::string_view name;
+    int electrode_percent;
+    int attempt_failure_percent;
+};
+
+class FaultyElectrodes {
+public:
+    FaultyElectrodes(const RoutingWorkload& workload, const FailureProfile& profile)
+        : width_(workload.width), mask_(workload.width * workload.height),
+          failure_percent_(profile.attempt_failure_percent), attempt_random_(workload.seed + 1u) {
+        defective_count_ = static_cast<int>(mask_.size() * profile.electrode_percent / 100);
+        if (defective_count_ == 0) return;
+        std::vector<int> indices(mask_.size());
+        std::iota(indices.begin(), indices.end(), 0);
+        std::mt19937 layout_random(workload.seed);
+        std::shuffle(indices.begin(), indices.end(), layout_random);
+        for (int i = 0; i < defective_count_; ++i) mask_[indices[i]] = true;
+    }
+
+    bool fails(const MoveCommand& move) {
+        if (!mask_[move.to.y * width_ + move.to.x]) return false;
+        ++defective_attempts_;
+        return percentile_(attempt_random_) < failure_percent_;
+    }
+
+    int defectiveCount() const { return defective_count_; }
+    long long defectiveAttempts() const { return defective_attempts_; }
+
+private:
+    int width_;
+    std::vector<bool> mask_;
+    int failure_percent_;
+    std::mt19937 attempt_random_;
+    std::uniform_int_distribution<int> percentile_{0, 99};
+    int defective_count_ = 0;
+    long long defective_attempts_ = 0;
+};
+
+int runFailureBenchmark(const char* output_path) {
+    const std::array cases{std::string_view("A1"), std::string_view("A3"), std::string_view("A5"),
+                           std::string_view("A7"), std::string_view("A10")};
+    const std::array profiles{FailureProfile{"none", 0, 0}, FailureProfile{"low", 10, 20},
+                              FailureProfile{"high", 30, 50}};
+    std::vector<RoutingWorkload> selected;
+    for (const auto* source : {DMF_ROUTER_BENCHMARK_DIR "/table_v_v1_17/workloads.txt",
+                               DMF_ROUTER_BENCHMARK_DIR "/table_v_v1_19/workloads.txt",
+                               DMF_ROUTER_BENCHMARK_DIR "/table_v_v1_20/workloads.txt"}) {
+        requireDistinctFiles(source, output_path);
+        std::ifstream input(source);
+        if (!input) throw std::runtime_error("cannot read Fig. 9 inputs: " + std::string(source));
+        for (auto& workload : loadRoutingWorkloads(input)) {
+            if (std::find(cases.begin(), cases.end(), workload.name) != cases.end()) {
+                selected.push_back(std::move(workload));
+            }
+        }
+    }
+    for (const auto name : cases) {
+        require(std::count_if(selected.begin(), selected.end(), [&](const auto& workload) {
+                    return workload.name == name && !workload.blockage_limits;
+                }) == 5, "Fig. 9 expects five fixed workloads per case");
+    }
+
+    std::ofstream output(output_path);
+    if (!output) throw std::runtime_error("cannot open movement failure results");
+    output << routing_columns
+           << ",failure_scenario,faulty_electrode_percent,per_attempt_failure_percent,faulty_electrodes,"
+              "move_attempts,faulty_electrode_attempts,failed_attempts,planned_waits\n"
+           << std::fixed << std::setprecision(4);
+    for (const auto& workload : selected) {
+        for (const auto& profile : profiles) {
+            FaultyElectrodes electrodes(workload, profile);
+            MovementFailure fails;
+            if (electrodes.defectiveCount() != 0) {
+                fails = [&](const MoveCommand& move) { return electrodes.fails(move); };
+            }
+            const auto result = run(workload, Method::CostField, nullptr, fails);
+            writeRoutingResult(output, workload, "cost_field", result);
+            output << ',' << profile.name << ',' << profile.electrode_percent
+                   << ',' << profile.attempt_failure_percent << ',' << electrodes.defectiveCount()
+                   << ',' << result.moved_droplet_steps + result.failed_moves
+                   << ',' << electrodes.defectiveAttempts() << ',' << result.failed_moves
+                   << ',' << result.waiting_droplet_steps - result.failed_moves << '\n';
+        }
+    }
+    output.close();
+    if (!output) throw std::runtime_error("cannot write movement failure results");
+    std::cout << "wrote " << output_path << " with " << selected.size() * profiles.size() << " trials\n";
+    return 0;
 }
 
 int integerArg(std::string_view argument) {
@@ -546,16 +681,24 @@ int runTrace(int argc, char** argv) {
 int main(int argc, char** argv) {
     try {
         if (argc >= 2 && std::string_view(argv[1]) == "--trace") return runTrace(argc, argv);
+        if (argc >= 2 && std::string_view(argv[1]) == "--failures") {
+            if (argc > 3) {
+                std::cerr << "usage: dmf_router_benchmark --failures [results.csv]\n";
+                return 2;
+            }
+            return runFailureBenchmark(argc == 3 ? argv[2] : "router_failures.csv");
+        }
         if (argc == 2 && std::string_view(argv[1]) == "--self-check") {
             selfCheck();
-            std::cout << "router benchmark self-check: passed (detour, opposing routes, queued request, dynamic corridor)\n";
+            std::cout << "router benchmark self-check: passed (failed arrival and retry, detour, opposing routes, "
+                         "queued request, dynamic corridor)\n";
             return 0;
         }
         if (argc > 3) {
             std::cerr << "usage: dmf_router_benchmark [workloads.txt] [results.csv], or --self-check\n";
             return 2;
         }
-        const char* input_path = argc > 1 ? argv[1] : DMF_ROUTER_WORKLOAD_PATH;
+        const char* input_path = argc > 1 ? argv[1] : DMF_ROUTER_BENCHMARK_DIR "/table_v_v1_17/workloads.txt";
         const char* output_path = argc > 2 ? argv[2] : "router_benchmark.csv";
         std::ifstream input(input_path);
         if (!input) throw std::runtime_error("cannot read benchmark inputs");
