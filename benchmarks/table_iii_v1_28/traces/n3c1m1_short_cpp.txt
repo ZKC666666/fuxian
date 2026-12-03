@@ -1,0 +1,32 @@
+step=1 positions: | started: start/dispense_a_0 start/dispense_b_0 start/dispense_a_1 start/dispense_b_1 start/dispense_a_2 start/dispense_b_2 start/dispense_a_3 start/dispense_b_3 | completed:
+step=2 positions: d1@(0,15) d2@(0,17) d3@(29,15) d4@(29,17) d5@(15,0) d6@(17,0) d7@(15,29) d8@(17,29) | started: | completed: start/dispense_a_0 start/dispense_b_0 start/dispense_a_1 start/dispense_b_1 start/dispense_a_2 start/dispense_b_2 start/dispense_a_3 start/dispense_b_3
+step=3 positions: d1@(1,15) d2@(1,17) d3@(28,15) d4@(28,17) d5@(15,1) d6@(17,1) d7@(15,28) d8@(17,28) | started: | completed:
+step=4 positions: d1@(2,15) d2@(2,17) d3@(27,15) d4@(27,17) d5@(15,2) d6@(17,2) d7@(15,27) d8@(17,27) | started: | completed:
+step=5 positions: d1@(3,15) d2@(3,17) d3@(26,15) d4@(26,17) d5@(15,3) d6@(17,3) d7@(15,26) d8@(17,26) | started: | completed:
+step=6 positions: d1@(4,15) d2@(4,17) d3@(25,15) d4@(25,17) d5@(15,4) d6@(17,4) d7@(15,25) d8@(17,25) | started: start/check_2 | completed:
+step=7 positions: d1@(3,15) d2@(5,17) d3@(24,15) d4@(24,17) d5@(15,4) d6@(17,4) d7@(15,24) d8@(17,24) | started: | completed:
+step=8 positions: d1@(2,15) d2@(6,17) d3@(23,15) d4@(23,17) d5@(15,4) d6@(17,4) d7@(15,23) d8@(17,23) | started: | completed:
+step=9 positions: d1@(2,16) d2@(6,16) d3@(22,15) d4@(22,17) d5@(15,4) d6@(17,4) d7@(15,22) d8@(17,22) | started: start/check_3 | completed:
+step=10 positions: d1@(3,16) d2@(5,16) d3@(21,15) d4@(23,17) d5@(15,4) d6@(17,4) d7@(15,22) d8@(17,22) | started: start/check_0 | completed:
+step=11 positions: d1@(3,16) d2@(5,16) d3@(20,15) d4@(24,17) d5@(15,4) d6@(17,4) d7@(15,22) d8@(17,22) | started: | completed:
+step=12 positions: d1@(3,16) d2@(5,16) d3@(20,16) d4@(24,16) d5@(15,4) d6@(17,4) d7@(15,22) d8@(17,22) | started: | completed:
+step=13 positions: d1@(3,16) d2@(5,16) d3@(21,16) d4@(23,16) d5@(15,4) d6@(17,4) d7@(15,22) d8@(17,22) | started: start/check_1 | completed:
+step=14 positions: d1@(3,16) d2@(5,16) d3@(21,16) d4@(23,16) d7@(15,22) d8@(17,22) d9@(15,4) d10@(17,4) | started: | completed: start/check_2
+step=15 positions: d1@(3,16) d2@(5,16) d3@(21,16) d4@(23,16) d7@(15,22) d8@(17,22) d9@(15,4) d10@(17,4) | started: | completed:
+step=16 positions: d1@(3,16) d2@(5,16) d3@(21,16) d4@(23,16) d7@(15,22) d8@(17,22) d9@(15,4) d10@(17,4) | started: | completed:
+step=17 positions: d1@(3,16) d2@(5,16) d3@(21,16) d4@(23,16) d9@(15,4) d10@(17,4) d11@(15,22) d12@(17,22) | started: | completed: start/check_3
+step=18 positions: d3@(21,16) d4@(23,16) d9@(15,4) d10@(17,4) d11@(15,22) d12@(17,22) d13@(3,16) d14@(5,16) | started: | completed: start/check_0
+step=19 positions: d3@(21,16) d4@(23,16) d9@(15,4) d10@(17,4) d11@(15,22) d12@(17,22) d13@(3,16) d14@(5,16) | started: | completed:
+step=20 positions: d3@(21,16) d4@(23,16) d9@(15,4) d10@(17,4) d11@(15,22) d12@(17,22) d13@(3,16) d14@(5,16) | started: | completed:
+step=21 positions: d9@(15,4) d10@(17,4) d11@(15,22) d12@(17,22) d13@(3,16) d14@(5,16) d15@(21,16) d16@(23,16) | started: | completed: start/check_1
+step=22 positions: d9@(15,4) d10@(17,4) d11@(15,22) d12@(17,22) d13@(3,16) d14@(5,16) d15@(21,16) d16@(23,16) | started: merge/mix_0 merge/mix_1 merge/mix_2 merge/mix_3 | completed:
+step=23 positions: d9@(15,4) d10@(17,4) d11@(15,22) d12@(17,22) d13@(3,16) d14@(5,16) d15@(21,16) d16@(23,16) | started: | completed:
+step=24 positions: d9@(15,4) d10@(17,4) d11@(15,22) d12@(17,22) d13@(3,16) d14@(5,16) d15@(21,16) d16@(23,16) | started: | completed:
+step=25 positions: d9@(15,4) d10@(17,4) d11@(15,22) d12@(17,22) d13@(3,16) d14@(5,16) d15@(21,16) d16@(23,16) | started: | completed:
+step=26 positions: d9@(15,4) d10@(17,4) d11@(15,22) d12@(17,22) d13@(3,16) d14@(5,16) d15@(21,16) d16@(23,16) | started: | completed:
+step=27 positions: d17@(4,16) d18@(22,16) d19@(16,4) d20@(16,22) | started: | completed: merge/mix_0 merge/mix_1 merge/mix_2 merge/mix_3
+site=1 first_check=18 waste_done=0 retry_a=0 retry_b=0 accepted=18 mix_done=27 discarded=0
+site=2 first_check=21 waste_done=0 retry_a=0 retry_b=0 accepted=21 mix_done=27 discarded=0
+site=3 first_check=14 waste_done=0 retry_a=0 retry_b=0 accepted=14 mix_done=27 discarded=0
+site=4 first_check=17 waste_done=0 retry_a=0 retry_b=0 accepted=17 mix_done=27 discarded=0
+result=complete steps=27 last_accept=21 mix_start=22 mixed=4

@@ -2,7 +2,7 @@
 
 本工程依据论文 [A Two-Layer Decoupled Synthesis Framework for Uncertain Biochemical Protocols on Active-Matrix Digital Microfluidic Platforms](https://doi.org/10.1109/TCAD.2026.3721419) 逐步复现。论文给出了框架和伪代码，没有公开完整实现与实验生成程序。工程使用 C++17，文档使用中文。
 
-本源码为 **v1.27：Table III 并行混合六组对照**。每个正式版本都用 Git 标签保存，桌面的 `PROJECT/versions/版本号` 可独立用 Visual Studio 打开。此前的探索原型保存在 Git 标签 `v0.0-prototype`。
+本源码为 **v1.28 Table III 变长流程对照**。每个正式版本都用 Git 标签保存，桌面的 `PROJECT/versions/版本号` 可独立用 Visual Studio 打开。此前的探索原型保存在 Git 标签 `v0.0-prototype`。
 
 ## 先理解两个图
 
@@ -939,6 +939,40 @@ python benchmarks/table_iii_v1_26/analyze_placement_matrix.py default.json combi
 ```
 
 `audit_results.py` 可从已保存的 `inputs`、`traces` 和 `logs` 重建汇总。六个场景的两种实现各重跑一次，轨迹和执行结果一致。v1.24～v1.26 的四种 Puddle 选址轨迹保持一致，C++ 的 39 项自动测试全部通过。
+
+## v1.28 Table III 变长流程对照
+
+在 30×30 阵列上运行三个配置的 Short 和 Long。每个反应位点先供两滴，再执行 Detect。Short 全部首检通过。Long 固定第 2 个位点首检失败，必须等该位点的两滴都进入 Waste，才从原入口补液并复检。全部位点通过后，才把各位点的两滴送入最终混合。最后一组混合结束计为完成，混合产物留在阵列上。
+
+| 配置 | 路径 | 首检序列 | 本次 C++ | 本次 Puddle | 论文框架 | 论文 Puddle |
+| --- | --- | --- | ---: | ---: | ---: | ---: |
+| N2 C1 M1 | Short | `PPP` | 27 | 66 | 49.20 | 99 |
+| N2 C1 M1 | Long | `PFP` | 87 | 第 190 步完成 | 99.20 | 150 |
+| N3 C1 M1 | Short | `PPPP` | 27 | 77 | 64.20 | 129 |
+| N3 C1 M1 | Long | `PFPP` | 87 | 第 141 步后路由报错 | 74.20 | 213 |
+| N1 C1 M2 | Short | `PPPP` | 35 | 第 111 步后路由报错 | 55.60 | Fail |
+| N1 C1 M2 | Long | `PFPP` | 73 | 第 144 步后路由报错 | 73.40 | Fail |
+
+成功结果的单位为仿真步。`P` 表示首检通过，`F` 表示首检失败。每种配置固定一份 Short 输入和一份 Long 输入，Long 的实际首检通过率分别为 2/3 或 3/4，复检固定通过。两套实现各执行两次，核对同一输入两次的步数、完成状态和轨迹一致。 [六套输入](benchmarks/table_iii_v1_28/inputs) · [逐次汇总](benchmarks/table_iii_v1_28/summary.csv) · [逐步轨迹](benchmarks/table_iii_v1_28/traces)
+
+`N2 C1 M1 Long` 的 C++ 第 2 位点在第 21 步首检失败，第 60 步废弃完毕，第 62 步两滴补液完成，第 81 步通过复检，第 82 步启动最终混合。Puddle 对应的首检失败、废弃完毕、补液完成、复检通过和首次合并在第 51、119、123、175、183 步，最后在第 190 步完成搅动。 [C++ 轨迹](benchmarks/table_iii_v1_28/traces/n2c1m1_long_cpp.txt) · [Puddle 轨迹](benchmarks/table_iii_v1_28/traces/n2c1m1_long_puddle.json)
+
+Puddle 的三次失败都返回 `RouteError(NoRoute)`。`N3 C1 M1 Long` 已完成废弃和补液，规划复检路线时失败，论文中的相应案例完成了。`N1 C1 M2` 的两次失败都发生在第 1 位点首检完成前，其中 Long 已把第 2 位点的一滴送入 Waste。 [运行日志](benchmarks/table_iii_v1_28/logs)
+
+两边共用入口、Waste `(0,29)` 和首检序列。本次采用 8 步 Detect、5 步有效混合时长。Puddle 的 5 步为 1 步合并和 4 步搅动，两者间搬运另计。C++ 的新入口使用确定性的代价场更新，每步等待最新代价场。Puddle 使用固定的上游版本和默认选址，模拟检测与废弃、补液、复检的规则由本工程的试验驱动提供。两边的选址、液滴形状和执行计步边界各自沿用原有模型。
+
+两种四位点配置使用不同的工程布局。N3 C1 M1 每个位点有独立的两处供液入口。N1 C1 M2 有两种反应条件，每种条件各有一个样本位点和一个对照位点。同一条件下两个位点共享同一个 B 液入口，A 液入口分开。入口位置、时长和每次具体的检测序列都是本次工程设定，表中给出的是六个固定案例的对照结果。
+
+### 复跑
+
+在 Visual Studio 选 `dmf_paper_table_ii.exe`，工作目录设为本版源码目录，传入 `--table-iii benchmarks/table_iii_v1_28/inputs/n2c1m1_long.txt cpp_trace.txt`。Puddle 使用 v1.24 的固定环境运行。
+
+```powershell
+./benchmarks/table_iii_v1_24/run_puddle_pilot.ps1 -PuddleCheckout C:/path/to/puddle -Protocol variable-length -Scenario benchmarks/table_iii_v1_28/inputs/n2c1m1_long.txt -Trace puddle_trace.json
+python -B benchmarks/table_iii_v1_28/check_traces.py
+```
+
+核对脚本从已保存的六套输入、轨迹和日志重建 `summary.csv`，检查液滴间距、移动步长、废弃位置、补液和最终混合的先后顺序。C++ 的 39 项自动测试全部通过，原 Table II 的 240 次试验也全部完成。
 
 ## 编译与运行
 

@@ -4,9 +4,12 @@
 #include <algorithm>
 #include <array>
 #include <chrono>
+#include <cstdlib>
+#include <filesystem>
 #include <fstream>
 #include <iomanip>
 #include <iostream>
+#include <map>
 #include <numeric>
 #include <random>
 #include <stdexcept>
@@ -42,8 +45,79 @@ constexpr std::array<const char*, 4> paths{"Short", "Medium-1", "Medium-2", "Lon
 constexpr int seeds = 5;
 constexpr int max_steps = 1000;
 
+struct TableIiiCase {
+    Configuration config{30, 0, 0, 0};
+    int detect_cycles = 0;
+    int mix_cycles = 0;
+    Point waste{};
+    std::map<std::string, Point> ports;
+    std::string outcomes;
+};
+
 std::string siteName(const char* operation, int site) {
     return std::string(operation) + '_' + std::to_string(site);
+}
+
+TableIiiCase readTableIiiCase(const char* path) {
+    std::ifstream input(path);
+    if (!input) throw std::runtime_error("cannot read Table III variable-length input");
+    const auto number = [&](std::string_view label) {
+        std::string field;
+        int value = 0;
+        if (!(input >> field >> value) || field != label) {
+            throw std::invalid_argument("expected field " + std::string(label));
+        }
+        return value;
+    };
+    TableIiiCase test;
+    test.config.chip_side = number("board");
+    test.config.samples = number("samples");
+    test.config.controls = number("controls");
+    test.config.conditions = number("conditions");
+    const auto& config = test.config;
+    const bool supported = (config.samples == 2 && config.controls == 1 && config.conditions == 1) ||
+        (config.samples == 3 && config.controls == 1 && config.conditions == 1) ||
+        (config.samples == 1 && config.controls == 1 && config.conditions == 2);
+    if (config.chip_side != 30 || !supported) throw std::invalid_argument("unsupported Table III configuration");
+    test.detect_cycles = number("detect_cycles");
+    test.mix_cycles = number("mix_cycles");
+    if (test.detect_cycles < 1 || test.detect_cycles > 200 || test.mix_cycles != 5) {
+        throw std::invalid_argument("expected Detect between 1 and 200 and Mix of 5 steps");
+    }
+    std::map<std::pair<int, int>, bool> used;
+    const auto port = [&](const std::string& label, bool shared_reagent = false) {
+        std::string field;
+        Point point{};
+        const int edge = config.chip_side - 1;
+        if (!(input >> field >> point.x >> point.y) || field != label ||
+            point.x < 0 || point.y < 0 || point.x > edge || point.y > edge ||
+            (point.x != 0 && point.y != 0 && point.x != edge && point.y != edge)) {
+            throw std::invalid_argument("invalid board port " + label);
+        }
+        for (const auto& [position, old_shared] : used) {
+            const auto [x, y] = position;
+            const auto distance = std::max(std::abs(x - point.x), std::abs(y - point.y));
+            if (distance < 2 && !(distance == 0 && shared_reagent && old_shared)) {
+                throw std::invalid_argument("ports violate minimum separation");
+            }
+        }
+        used.emplace(std::make_pair(point.x, point.y), shared_reagent);
+        return point;
+    };
+    test.waste = port("waste");
+    for (int site = 0; site < config.sites(); ++site) {
+        for (const char* operation : {"dispense_a", "dispense_b"}) {
+            const auto label = siteName(operation, site);
+            test.ports.emplace(label, port(label, config.conditions > 1 && std::string_view(operation) == "dispense_b"));
+        }
+    }
+    std::string field;
+    if (!(input >> field >> test.outcomes) || field != "outcomes" ||
+        test.outcomes.size() != static_cast<std::size_t>(config.sites()) ||
+        test.outcomes.find_first_not_of("PF") != std::string::npos || input >> field) {
+        throw std::invalid_argument("expected one P/F first-check outcome per site and no trailing fields");
+    }
+    return test;
 }
 
 void addPreparation(BlockSpec& block, int site) {
@@ -120,6 +194,16 @@ struct Site {
     std::vector<DropletId> accepted;
 };
 
+struct SiteTiming {
+    int first_check = 0;
+    int waste_done = 0;
+    int retry_a = 0;
+    int retry_b = 0;
+    int accepted = 0;
+    int mix_done = 0;
+    int discarded = 0;
+};
+
 struct Result {
     int steps = 0;
     int checks = 0;
@@ -132,6 +216,7 @@ struct Result {
     double loop_ms = 0;
     std::string status = "timeout";
     std::string error;
+    std::vector<SiteTiming> timing;
 };
 
 bool complete(const DynamicDag& dag, BlockInstanceId block, const std::string& id) {
@@ -146,6 +231,7 @@ void advanceSites(DynamicDag& dag, std::vector<Site>& sites, std::string_view ou
             const auto& check = dag.operation(dag.operationFor(site.block, siteName("check", static_cast<int>(index))));
             if (check.state != OperationState::Completed) continue;
             ++result.checks;
+            if (!result.timing.empty() && site.attempt == 1) result.timing[index].first_check = result.steps;
             if (site.attempt == 1 && outcomes[index] == 'F') {
                 site.block = dag.activateReadyBlock("discard", check.outputs);
                 site.stage = SiteStage::Discarding;
@@ -153,11 +239,16 @@ void advanceSites(DynamicDag& dag, std::vector<Site>& sites, std::string_view ou
                 site.accepted = check.outputs;
                 site.stage = SiteStage::Accepted;
                 result.last_accept_step = result.steps;
+                if (!result.timing.empty()) result.timing[index].accepted = result.steps;
             }
         } else if (site.stage == SiteStage::Discarding &&
                    complete(dag, site.block, "waste_a") && complete(dag, site.block, "waste_b")) {
             result.discarded += 2;
             ++result.retries;
+            if (!result.timing.empty()) {
+                result.timing[index].waste_done = result.steps;
+                result.timing[index].discarded = 2;
+            }
             site.block = dag.activateReadyBlock(siteName("retry", static_cast<int>(index)), {});
             site.stage = SiteStage::Checking;
             ++site.attempt;
@@ -165,7 +256,24 @@ void advanceSites(DynamicDag& dag, std::vector<Site>& sites, std::string_view ou
     }
 }
 
-Result runTrial(const Configuration& config, const std::string& outcomes, bool batch) {
+void writeTrialFrame(std::ostream& trace, const StepReport& report, const DynamicDag& dag,
+                     const DropletPositions& positions) {
+    trace << "step=" << report.step << " positions:";
+    for (const auto& [key, point] : positions) trace << " d" << key << "@(" << point.x << ',' << point.y << ')';
+    const auto writeEvents = [&](const char* label, const std::vector<OperationInstanceId>& ids) {
+        trace << " | " << label << ':';
+        for (const auto id : ids) {
+            const auto& op = dag.operation(id);
+            trace << ' ' << dag.blockName(op.block_instance) << '/' << op.spec_id;
+        }
+    };
+    writeEvents("started", report.started);
+    writeEvents("completed", report.completed);
+    trace << '\n';
+}
+
+Result runTrial(const Configuration& config, const std::string& outcomes, bool batch,
+                const TableIiiCase* test = nullptr, std::ostream* trace = nullptr) {
     const int site_count = config.sites();
     const int edge = config.chip_side - 1;
     DynamicDag dag(makeProtocol(site_count));
@@ -175,10 +283,12 @@ Result runTrial(const Configuration& config, const std::string& outcomes, bool b
     VirtualChip chip(config.modulesPerSide(), config.modulesPerSide(), 3,
                      config.chip_side, config.chip_side);
     UpperLayer upper(dag, std::move(chip),
-        {{OperationType::Dispense, {1, 1, 1}}, {OperationType::Detect, {3, 3, 8}},
-         {OperationType::Mix, {3, 3, 29}}},
-        positions, {{OperationType::Waste, {0, edge}}}, inletPositions(config));
-    Router router(config.chip_side, config.chip_side, positions);
+        {{OperationType::Dispense, {1, 1, 1}}, {OperationType::Detect, {3, 3, test ? test->detect_cycles : 8}},
+         {OperationType::Mix, {3, 3, test ? test->mix_cycles : 29}}},
+        positions, {{OperationType::Waste, test ? test->waste : Point{0, edge}}},
+        test ? test->ports : inletPositions(config));
+    Router router(config.chip_side, config.chip_side, positions, upper.minimumSeparation(),
+                  test ? CostFieldMode::WaitForLatest : CostFieldMode::Asynchronous);
     DropletId next_droplet = 1;
     ExecutionLoop loop(dag, upper, router, [&](OperationInstanceId operation) {
         switch (dag.operationType(operation)) {
@@ -194,6 +304,7 @@ Result runTrial(const Configuration& config, const std::string& outcomes, bool b
     DropletPositions execution_positions;
     bool merge_activated = false;
     Result result;
+    if (test) result.timing.resize(site_count);
     using Clock = std::chrono::steady_clock;
     try {
         while (result.steps < max_steps) {
@@ -204,6 +315,7 @@ Result runTrial(const Configuration& config, const std::string& outcomes, bool b
             result.steps = report.step;
             result.loop_ms += static_cast<double>(elapsed) / 1000.0;
             metrics.observe(report, positions, elapsed);
+            if (trace) writeTrialFrame(*trace, report, dag, positions);
             const auto started_mixes = std::count_if(report.started.begin(), report.started.end(),
                 [&](const auto op) { return dag.operationType(op) == OperationType::Mix; });
             if (started_mixes != 0) {
@@ -215,6 +327,16 @@ Result runTrial(const Configuration& config, const std::string& outcomes, bool b
             }
             for (const auto op : report.completed) {
                 if (dag.operationType(op) == OperationType::Mix) ++result.mixed;
+                if (!test) continue;
+                const auto& name = dag.operation(op).spec_id;
+                const auto& block = dag.blockName(dag.operation(op).block_instance);
+                for (int site = 0; site < site_count; ++site) {
+                    auto& timing = result.timing[site];
+                    if (block == "merge" && name == siteName("mix", site)) timing.mix_done = result.steps;
+                    if (block != siteName("retry", site)) continue;
+                    if (name == siteName("dispense_a", site)) timing.retry_a = result.steps;
+                    if (name == siteName("dispense_b", site)) timing.retry_b = result.steps;
+                }
             }
 
             if (batch) {
@@ -261,6 +383,34 @@ Result runTrial(const Configuration& config, const std::string& outcomes, bool b
         result.error = error.what();
     }
     return result;
+}
+
+int runTableIiiCase(const char* input_path, const char* trace_path) {
+    const auto test = readTableIiiCase(input_path);
+    std::error_code path_error;
+    if (std::filesystem::equivalent(input_path, trace_path, path_error)) {
+        throw std::invalid_argument("input and trace must be different files");
+    }
+    std::ofstream trace(trace_path);
+    if (!trace) throw std::runtime_error("cannot create Table III trace");
+    const auto result = runTrial(test.config, test.outcomes, false, &test, &trace);
+    for (std::size_t index = 0; index < result.timing.size(); ++index) {
+        const auto& timing = result.timing[index];
+        trace << "site=" << index + 1 << " first_check=" << timing.first_check << " waste_done=" << timing.waste_done
+              << " retry_a=" << timing.retry_a << " retry_b=" << timing.retry_b << " accepted=" << timing.accepted
+              << " mix_done=" << timing.mix_done << " discarded=" << timing.discarded << '\n';
+    }
+    trace << "result=" << result.status << " steps=" << result.steps << " last_accept=" << result.last_accept_step
+          << " mix_start=" << result.mix_start_step << " mixed=" << result.mixed << '\n';
+    trace.close();
+    if (!trace) throw std::runtime_error("cannot write Table III trace");
+    if (result.status != "complete") {
+        std::cerr << (result.status == "timeout" ? "step_limit" : "runtime_error")
+                  << " after_step=" << result.steps << ": " << result.error << '\n';
+        return 1;
+    }
+    std::cout << "Table III C++ variable-length complete, steps=" << result.steps << '\n';
+    return 0;
 }
 
 std::string csvQuote(std::string_view input) {
@@ -313,6 +463,18 @@ int runExperiments(bool pilot, const std::string& filename) {
 
 int main(int argc, char** argv) {
     const std::string_view mode = argc > 1 ? argv[1] : "--pilot";
+    if (mode == "--table-iii") {
+        if (argc != 4) {
+            std::cerr << "usage: dmf_paper_table_ii --table-iii INPUT TRACE\n";
+            return 2;
+        }
+        try {
+            return runTableIiiCase(argv[2], argv[3]);
+        } catch (const std::exception& error) {
+            std::cerr << "Table III: " << error.what() << '\n';
+            return 1;
+        }
+    }
     if (argc > 3 || (mode != "--pilot" && mode != "--all")) {
         std::cerr << "usage: dmf_paper_table_ii [--pilot|--all] [results.csv]\n";
         return 2;

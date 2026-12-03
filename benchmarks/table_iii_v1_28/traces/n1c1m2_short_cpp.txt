@@ -1,0 +1,40 @@
+step=1 positions: | started: start/dispense_a_0 start/dispense_b_0 start/dispense_a_1 start/dispense_a_2 start/dispense_b_2 start/dispense_a_3 | completed:
+step=2 positions: d1@(0,15) d2@(0,17) d3@(0,19) d4@(29,15) d5@(29,17) d6@(29,19) | started: | completed: start/dispense_a_0 start/dispense_b_0 start/dispense_a_1 start/dispense_a_2 start/dispense_b_2 start/dispense_a_3
+step=3 positions: d1@(1,15) d2@(1,17) d3@(0,19) d4@(28,15) d5@(28,17) d6@(29,19) | started: | completed:
+step=4 positions: d1@(2,15) d2@(2,17) d3@(0,19) d4@(27,15) d5@(27,17) d6@(29,19) | started: | completed:
+step=5 positions: d1@(3,15) d2@(3,17) d3@(0,19) d4@(26,15) d5@(26,17) d6@(29,19) | started: start/dispense_b_1 start/dispense_b_3 | completed:
+step=6 positions: d1@(4,15) d2@(4,17) d3@(0,19) d4@(25,15) d5@(25,17) d6@(29,19) d7@(0,17) d8@(29,17) | started: | completed: start/dispense_b_1 start/dispense_b_3
+step=7 positions: d1@(3,15) d2@(5,17) d3@(1,19) d4@(24,15) d5@(24,17) d6@(28,19) d7@(1,17) d8@(28,17) | started: | completed:
+step=8 positions: d1@(2,15) d2@(6,17) d3@(2,19) d4@(23,15) d5@(23,17) d6@(27,19) d7@(2,17) d8@(27,17) | started: | completed:
+step=9 positions: d1@(3,15) d2@(6,16) d3@(3,19) d4@(22,15) d5@(23,18) d6@(26,19) d7@(1,17) d8@(26,17) | started: | completed:
+step=10 positions: d1@(4,15) d2@(7,16) d3@(3,20) d4@(21,15) d5@(23,17) d6@(25,19) d7@(2,17) d8@(25,17) | started: | completed:
+step=11 positions: d1@(4,16) d2@(6,16) d3@(3,21) d4@(21,16) d5@(23,18) d6@(25,20) d7@(1,17) d8@(25,16) | started: | completed:
+step=12 positions: d1@(4,17) d2@(6,15) d3@(3,22) d4@(21,16) d5@(23,17) d6@(24,20) d7@(1,18) d8@(25,17) | started: | completed:
+step=13 positions: d1@(3,17) d2@(6,16) d3@(3,22) d4@(21,16) d5@(23,16) d6@(23,20) d7@(1,19) d8@(25,18) | started: start/check_2 | completed:
+step=14 positions: d1@(3,16) d2@(7,16) d3@(3,22) d4@(21,16) d5@(23,16) d6@(22,20) d7@(2,19) d8@(26,18) | started: | completed:
+step=15 positions: d1@(3,16) d2@(6,16) d3@(3,22) d4@(21,16) d5@(23,16) d6@(21,20) d7@(3,19) d8@(26,19) | started: | completed:
+step=16 positions: d1@(3,16) d2@(5,16) d3@(3,22) d4@(21,16) d5@(23,16) d6@(21,21) d7@(4,19) d8@(25,19) | started: start/check_0 | completed:
+step=17 positions: d1@(3,16) d2@(5,16) d3@(3,22) d4@(21,16) d5@(23,16) d6@(21,22) d7@(5,19) d8@(24,19) | started: | completed:
+step=18 positions: d1@(3,16) d2@(5,16) d3@(3,22) d4@(21,16) d5@(23,16) d6@(21,22) d7@(5,20) d8@(23,19) | started: | completed:
+step=19 positions: d1@(3,16) d2@(5,16) d3@(3,22) d4@(21,16) d5@(23,16) d6@(21,22) d7@(5,21) d8@(23,20) | started: | completed:
+step=20 positions: d1@(3,16) d2@(5,16) d3@(3,22) d4@(21,16) d5@(23,16) d6@(21,22) d7@(5,22) d8@(23,21) | started: start/check_1 | completed:
+step=21 positions: d1@(3,16) d2@(5,16) d3@(3,22) d6@(21,22) d7@(5,22) d8@(23,22) d9@(21,16) d10@(23,16) | started: start/check_3 | completed: start/check_2
+step=22 positions: d1@(3,16) d2@(5,16) d3@(3,22) d6@(21,22) d7@(5,22) d8@(23,22) d9@(21,16) d10@(23,16) | started: | completed:
+step=23 positions: d1@(3,16) d2@(5,16) d3@(3,22) d6@(21,22) d7@(5,22) d8@(23,22) d9@(21,16) d10@(23,16) | started: | completed:
+step=24 positions: d3@(3,22) d6@(21,22) d7@(5,22) d8@(23,22) d9@(21,16) d10@(23,16) d11@(3,16) d12@(5,16) | started: | completed: start/check_0
+step=25 positions: d3@(3,22) d6@(21,22) d7@(5,22) d8@(23,22) d9@(21,16) d10@(23,16) d11@(3,16) d12@(5,16) | started: | completed:
+step=26 positions: d3@(3,22) d6@(21,22) d7@(5,22) d8@(23,22) d9@(21,16) d10@(23,16) d11@(3,16) d12@(5,16) | started: | completed:
+step=27 positions: d3@(3,22) d6@(21,22) d7@(5,22) d8@(23,22) d9@(21,16) d10@(23,16) d11@(3,16) d12@(5,16) | started: | completed:
+step=28 positions: d6@(21,22) d8@(23,22) d9@(21,16) d10@(23,16) d11@(3,16) d12@(5,16) d13@(3,22) d14@(5,22) | started: | completed: start/check_1
+step=29 positions: d9@(21,16) d10@(23,16) d11@(3,16) d12@(5,16) d13@(3,22) d14@(5,22) d15@(21,22) d16@(23,22) | started: | completed: start/check_3
+step=30 positions: d9@(21,16) d10@(23,16) d11@(3,16) d12@(5,16) d13@(3,22) d14@(5,22) d15@(21,22) d16@(23,22) | started: merge/mix_0 merge/mix_1 merge/mix_2 merge/mix_3 | completed:
+step=31 positions: d9@(21,16) d10@(23,16) d11@(3,16) d12@(5,16) d13@(3,22) d14@(5,22) d15@(21,22) d16@(23,22) | started: | completed:
+step=32 positions: d9@(21,16) d10@(23,16) d11@(3,16) d12@(5,16) d13@(3,22) d14@(5,22) d15@(21,22) d16@(23,22) | started: | completed:
+step=33 positions: d9@(21,16) d10@(23,16) d11@(3,16) d12@(5,16) d13@(3,22) d14@(5,22) d15@(21,22) d16@(23,22) | started: | completed:
+step=34 positions: d9@(21,16) d10@(23,16) d11@(3,16) d12@(5,16) d13@(3,22) d14@(5,22) d15@(21,22) d16@(23,22) | started: | completed:
+step=35 positions: d17@(4,16) d18@(4,22) d19@(22,16) d20@(22,22) | started: | completed: merge/mix_0 merge/mix_1 merge/mix_2 merge/mix_3
+site=1 first_check=24 waste_done=0 retry_a=0 retry_b=0 accepted=24 mix_done=35 discarded=0
+site=2 first_check=28 waste_done=0 retry_a=0 retry_b=0 accepted=28 mix_done=35 discarded=0
+site=3 first_check=21 waste_done=0 retry_a=0 retry_b=0 accepted=21 mix_done=35 discarded=0
+site=4 first_check=29 waste_done=0 retry_a=0 retry_b=0 accepted=29 mix_done=35 discarded=0
+result=complete steps=35 last_accept=29 mix_start=30 mixed=4

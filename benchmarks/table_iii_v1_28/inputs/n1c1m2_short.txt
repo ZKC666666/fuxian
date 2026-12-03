@@ -1,0 +1,16 @@
+board 30
+samples 1
+controls 1
+conditions 2
+detect_cycles 8
+mix_cycles 5
+waste 0 29
+dispense_a_0 0 15
+dispense_b_0 0 17
+dispense_a_1 0 19
+dispense_b_1 0 17
+dispense_a_2 29 15
+dispense_b_2 29 17
+dispense_a_3 29 19
+dispense_b_3 29 17
+outcomes PPPP

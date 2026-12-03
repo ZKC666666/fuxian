@@ -1,0 +1,13 @@
+case,first_outcomes,system,status,completed_steps,trace_steps,all_accepted_step,first_mix_step,pending_stage,paper_steps
+n2c1m1_short,PPP,cpp,complete,27,27,21,22,,49.20
+n2c1m1_short,PPP,puddle,complete,66,66,51,59,,99
+n2c1m1_long,PFP,cpp,complete,87,87,81,82,,99.20
+n2c1m1_long,PFP,puddle,complete,190,190,175,183,,150
+n3c1m1_short,PPPP,cpp,complete,27,27,21,22,,64.20
+n3c1m1_short,PPPP,puddle,complete,77,77,59,69,,129
+n3c1m1_long,PFPP,cpp,complete,87,87,81,82,,74.20
+n3c1m1_long,PFPP,puddle,no_route,,141,,,retry_check_pending,213
+n1c1m2_short,PPPP,cpp,complete,35,35,29,30,,55.60
+n1c1m2_short,PPPP,puddle,no_route,,111,,,first_checks_pending,Fail
+n1c1m2_long,PFPP,cpp,complete,73,73,67,68,,73.40
+n1c1m2_long,PFPP,puddle,no_route,,144,,,first_checks_pending,Fail
