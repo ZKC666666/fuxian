@@ -2,7 +2,7 @@
 
 本工程依据论文 [A Two-Layer Decoupled Synthesis Framework for Uncertain Biochemical Protocols on Active-Matrix Digital Microfluidic Platforms](https://doi.org/10.1109/TCAD.2026.3721419) 逐步复现。论文给出了框架和伪代码，没有公开完整实现与实验生成程序。工程使用 C++17，文档使用中文。
 
-本源码为 **v1.23：Fig. 9 移动失败仿真**。每个正式版本都用 Git 标签保存，桌面的 `PROJECT/versions/版本号` 可独立用 Visual Studio 打开。此前的探索原型保存在 Git 标签 `v0.0-prototype`。
+本源码为 **v1.24：Table III 的 Puddle 最小对照**。每个正式版本都用 Git 标签保存，桌面的 `PROJECT/versions/版本号` 可独立用 Visual Studio 打开。此前的探索原型保存在 Git 标签 `v0.0-prototype`。
 
 ## 先理解两个图
 
@@ -818,6 +818,37 @@ benchmarks/table_vi_v1_22/workloads.txt router_v1_22.csv
 ![移动失败下的吞吐量与保留率](benchmarks/fig9_v1_23/throughput.png)
 
 在 Visual Studio 打开 `PROJECT/versions/v1.23`，选 Release 和 `dmf_router_benchmark.exe`，把调试工作目录设为本版源码目录，再传入 `--failures router_failures.csv`，即可运行 75 次对照。用 `--self-check` 可单独运行包含终点失败与重试的自检。在 Windows PowerShell 7 中，可从本版源码目录运行 `./benchmarks/plot_movement_failures.ps1 -Results router_failures.csv -Output throughput.png` 生成图。原始试验和重跑在同一工具链下的 75 条非计时结果逐条一致，其中 25 条无故障结果与 Table V 的非计时数据一致。
+
+## v1.24 Table III 的 Puddle 最小对照
+
+只做 Table III 第一行的协议和规模，16×16 阵列，两组并行混合，检测结果均走 Output。两边读取同一份输入，四个入口为 `(0,3)`、`(0,5)`、`(15,9)`、`(15,11)`，共享输出口为 `(15,0)`。Mix 的操作时长设为 5 步，Detect 为 2 步，末端移出为 1 步。端口坐标和 Detect 时长是工程设定。Mix 的 5 步来自公开版 Puddle 的原生实现，合并执行 1 步，搅动执行 4 步。驱动给 Puddle 加了一个固定两步的模拟 Detect，结果为 Output。 [共用输入](benchmarks/table_iii_v1_24/scenario1.txt) · [Puddle 上游源码](https://github.com/uwmisl/puddle/tree/a298abc15d8dd2215477ad171f830c04f3314e1f)
+
+| 实现 | 总执行步数 | 混合过程 | Detect | 终点移出 |
+| --- | ---: | --- | --- | --- |
+| C++ 双层框架 | 39 | 第 10～15 步、第 11～16 步 | 第 16～18 步、第 17～19 步 | 第 34、39 步 |
+| Puddle | 76 | 第 31 步合并，搬运后在第 34～37 步搅动 | 第 41～42 步 | 第 64、76 步 |
+
+C++ 的操作时间标出开始和完成所在的控制步。Puddle 的时间标出执行器实际运行该指令的步，两套计数的边界有区别，例如四滴液滴在 C++ 的第 2 步结束时出现，在 Puddle 的第 1 步结束时出现。两边都从第一步执行计至全部输出，规划计算时间在总步数之外。已核对逐步坐标、同一步的液滴间距、共享端口和两次实际输出。两边重跑后各自的轨迹完全一致。 [C++ 逐步轨迹](benchmarks/table_iii_v1_24/am_dmf_trace.txt) · [Puddle 逐步轨迹](benchmarks/table_iii_v1_24/puddle_trace.json)
+
+本次还存在三项模型差异。Puddle 原生合并区域为 **1×3**，搅动区域为 **2×3**，框架这边用一个 **3×3** 模块完成 Mix。Puddle 混合后的液滴占 **1×2** 格，框架这边用一个坐标表示。Puddle 先完成一批路线，再执行该批操作，框架的 Router 可以在别的操作运行时继续选步。原文第一行是 Puddle 40 步、双层框架平均 37.50 步，本次只验证了这套共享输入上的执行。Puddle 在得到前两次合并之前，先用了第 2～30 步搬运液滴，但要拆清这段差距还需逐项对齐模块形状、合并后占用和计数边界。
+
+### 复跑方式
+
+在 Visual Studio 打开 `PROJECT/versions/v1.24`，用 Release 构建，选 `dmf_paper_parallel_experiments.exe`，在调试工作目录设为本版源码目录后传入：
+
+```text
+--table-iii-pilot benchmarks/table_iii_v1_24/scenario1.txt table_iii_cpp_trace.txt
+```
+
+Windows PowerShell 7 可用下列命令复跑 Puddle。需要 Rust 与可用的 Visual Studio C++ 链接环境。外部源码保存在独立目录。脚本校验上游提交，再单独构建 `puddle-core`，使用已固定的依赖版本，避免解析旧硬件服务中已撤回的依赖。
+
+```powershell
+git clone https://github.com/uwmisl/puddle.git C:/path/to/puddle
+git -C C:/path/to/puddle checkout a298abc15d8dd2215477ad171f830c04f3314e1f
+./benchmarks/table_iii_v1_24/run_puddle_pilot.ps1 -PuddleCheckout C:/path/to/puddle -Trace table_iii_puddle_trace.json
+```
+
+Puddle 原有的单滴移动和并行混合测试均通过。C++ 的 39 项 Release CTest 全部通过，Table I 的 180 次运行与已有非计时结果一致，Table II 的 240 次运行全部完成。
 
 ## 编译与运行
 

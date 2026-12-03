@@ -9,6 +9,7 @@
 #include <charconv>
 #include <chrono>
 #include <cstdlib>
+#include <filesystem>
 #include <fstream>
 #include <iomanip>
 #include <iostream>
@@ -36,6 +37,62 @@ using dmf::paper::CalibrationCase;
 constexpr int max_steps = 1000;
 constexpr dmf::DropletId watched_droplet = 1;
 constexpr char regression_pattern[] = "WOOOOOWWW";
+
+struct TableIiiPilot {
+    ParallelCase chip{16, 2, 2};
+    TrialSettings settings{};
+};
+
+TableIiiPilot readTableIiiPilot(const char* path) {
+    std::ifstream input(path);
+    if (!input) throw std::runtime_error("cannot read Table III pilot input");
+    TableIiiPilot pilot;
+    auto& settings = pilot.settings;
+    settings.inlets.emplace();
+    std::string field;
+    int side = 0;
+    if (!(input >> field >> side) || field != "board" || side != pilot.chip.chip_side) {
+        throw std::invalid_argument("expected board 16");
+    }
+    const auto readCycles = [&](std::string_view label) {
+        int value = 0;
+        if (!(input >> field >> value) || field != label || value < 1 || value > 200) {
+            throw std::invalid_argument("invalid duration for " + std::string(label));
+        }
+        return value;
+    };
+    settings.mix_cycles = readCycles("mix_cycles");
+    settings.detect_cycles = readCycles("detect_cycles");
+    std::set<std::pair<int, int>> coordinates;
+    const auto readPort = [&](const std::string& label) {
+        dmf::Point point{};
+        const int edge = side - 1;
+        if (!(input >> field >> point.x >> point.y) || field != label ||
+            point.x < 0 || point.x > edge || point.y < 0 || point.y > edge ||
+            (point.x != 0 && point.x != edge && point.y != 0 && point.y != edge)) {
+            throw std::invalid_argument("invalid board port " + label);
+        }
+        for (const auto& [x, y] : coordinates) {
+            if (std::max(std::abs(x - point.x), std::abs(y - point.y)) < 2) {
+                throw std::invalid_argument("ports violate minimum separation");
+            }
+        }
+        coordinates.emplace(point.x, point.y);
+        return point;
+    };
+    settings.output_port = readPort("output");
+    settings.waste_port = readPort("waste");
+    for (int group = 0; group < pilot.chip.groups; ++group) {
+        for (const char side_name : {'a', 'b'}) {
+            const auto label = sourceName(group, side_name);
+            settings.inlets->emplace(label, readPort(label));
+        }
+    }
+    if (!(input >> field) || field != "OO" || input >> field) {
+        throw std::invalid_argument("pilot requires two Output branches and no trailing fields");
+    }
+    return pilot;
+}
 
 enum class TrialMode { Immediate, AfterBatch, StaticBatch, BatchPlan };
 enum class TrialSuite { ScenarioOne, AllScenarios, CompareTerminal, CompareBatch };
@@ -415,6 +472,34 @@ void checkGroupTimeline(const TrialResult& trial, const std::string& pattern) {
     }
 }
 
+int runTableIiiPilot(const char* input_path, const char* trace_path) {
+    const auto pilot = readTableIiiPilot(input_path);
+    std::error_code path_error;
+    if (std::filesystem::equivalent(input_path, trace_path, path_error)) {
+        throw std::invalid_argument("pilot input and trace must be different files");
+    }
+    std::ofstream trace(trace_path);
+    if (!trace) throw std::runtime_error("cannot create Table III trace");
+    const auto trial = runTrial(pilot.chip, {"output", "output"}, TrialMode::Immediate,
+                                dmf::CostFieldMode::WaitForLatest, &trace, &pilot.settings, true);
+    if (!trial.failure.empty() || !trial.timeout.empty()) {
+        throw std::runtime_error(trial.failure.empty() ? trial.timeout : trial.failure);
+    }
+    checkGroupTimeline(trial, "OO");
+    for (std::size_t i = 0; i < trial.groups.size(); ++i) {
+        const auto& group = trial.groups[i];
+        trace << "group " << i + 1 << " mix=" << group.mix_started << ".." << group.mix_completed
+              << " detect=" << group.detect_started << ".." << group.detect_completed
+              << " output_dispatch=" << group.terminal_dispatched
+              << " output_arrival=" << group.terminal_arrived << '\n';
+    }
+    trace << "complete steps=" << trial.metrics.steps << '\n';
+    trace.close();
+    if (!trace) throw std::runtime_error("cannot write Table III trace");
+    std::cout << "Table III C++ pilot complete, steps=" << trial.metrics.steps << '\n';
+    return 0;
+}
+
 void writeGroupRows(std::ostream& out, const std::string& input_key, const std::string& pattern,
                     const char* status, const std::vector<dmf::paper::GroupTiming>& groups) {
     for (std::size_t i = 0; i < pattern.size(); ++i) {
@@ -735,6 +820,18 @@ int checkSeed1601() {
 }  // namespace
 
 int main(int argc, char** argv) {
+    if (argc >= 2 && std::string_view(argv[1]) == "--table-iii-pilot") {
+        if (argc != 4) {
+            std::cerr << "usage: dmf_paper_parallel_experiments --table-iii-pilot INPUT TRACE\n";
+            return 2;
+        }
+        try {
+            return runTableIiiPilot(argv[2], argv[3]);
+        } catch (const std::exception& error) {
+            std::cerr << "Table III C++ pilot: " << error.what() << '\n';
+            return 1;
+        }
+    }
     if (argc >= 2 && std::string_view(argv[1]) == "--calibrate") return runCalibration(argc, argv);
     if (argc == 2 && std::string_view(argv[1]) == "--check-1601") return checkSeed1601();
     if (argc >= 2 && std::string_view(argv[1]) == "--sensitivity") {
