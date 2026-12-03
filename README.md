@@ -2,7 +2,7 @@
 
 本工程依据论文 [A Two-Layer Decoupled Synthesis Framework for Uncertain Biochemical Protocols on Active-Matrix Digital Microfluidic Platforms](https://doi.org/10.1109/TCAD.2026.3721419) 逐步复现。论文给出了框架和伪代码，没有公开完整实现与实验生成程序。工程使用 C++17，文档使用中文。
 
-本源码为 **v1.26：Table III 的 Puddle 合并与搅动选址对照**。每个正式版本都用 Git 标签保存，桌面的 `PROJECT/versions/版本号` 可独立用 Visual Studio 打开。此前的探索原型保存在 Git 标签 `v0.0-prototype`。
+本源码为 **v1.27：Table III 并行混合六组对照**。每个正式版本都用 Git 标签保存，桌面的 `PROJECT/versions/版本号` 可独立用 Visual Studio 打开。此前的探索原型保存在 Git 标签 `v0.0-prototype`。
 
 ## 先理解两个图
 
@@ -910,6 +910,35 @@ python benchmarks/table_iii_v1_25/analyze_placement.py default.json fixed.json m
 ./benchmarks/table_iii_v1_24/run_puddle_pilot.ps1 -PuddleCheckout C:/path/to/puddle -Trace both.json -Placement both-fixed
 python benchmarks/table_iii_v1_26/analyze_placement_matrix.py default.json combine.json agitate.json both.json stage_comparison.csv
 ```
+
+## v1.27 Table III 并行混合六组对照
+
+在 16×16 阵列上分别运行 2、3、4 组混合。场景 1 全走 Output。场景 4 对应原文 50% Output 的设定，每种规模固定一份分支序列。3 组时用 `OWO`，实际两组 Output、一组 Waste。每个场景只使用一份固定输入，结果是该次执行的步数。两边共用入口、Output/Waste 坐标和分支序列，Puddle 使用默认选址。 [六套输入](benchmarks/table_iii_v1_27/inputs)
+
+| 混合组数 | 场景 | 固定分支 | 本次 C++ | 本次 Puddle | 论文框架 | 论文 Puddle |
+| ---: | ---: | --- | ---: | --- | ---: | --- |
+| 2 | 1 | `OO` | 39 | 76 | 37.50 | 40 |
+| 2 | 4 | `OW` | 34 | 58 | 35.32 | 41 |
+| 3 | 1 | `OOO` | 39 | 90 | 39.28 | 48 |
+| 3 | 4 | `OWO` | 34 | 73 | 39.36 | 47 |
+| 4 | 1 | `OOOO` | 51 | 107 | 73.98 | Fail |
+| 4 | 4 | `OWOW` | 34 | 第 70 步后路由报错 | 66.22 | Fail |
+
+数值为完成协议的执行步数。4 组场景 4 中，Puddle 已移出两滴，随后在给剩余两滴规划末端输运时返回 `RouteError(NoRoute)`。4 组场景 1 在这套输入上完成，与论文的 `Fail` 不同。失败分类包括算法报错、仿真步数上限和外部运行超时。C++ 逐步检查 1,000 步上限，Puddle 在每个执行阶段结束时检查该上限。发布结果中没有碰到上限。 [逐次汇总](benchmarks/table_iii_v1_27/summary.csv) · [报错日志](benchmarks/table_iii_v1_27/logs/g4_s4_puddle.log) · [失败前的轨迹](benchmarks/table_iii_v1_27/traces/g4_s4_puddle.json)
+
+本版把共用 Waste 口设在 `(0,14)`，预留纵向第二格给 Puddle 的 1×2 混合产物。初跑沿用 `(0,15)` 时，该产物会越过边界，Puddle 在安排废液口时返回 `PlaceError(Bad)`。表格使用调整端口后，两边一起复跑的结果。
+
+两边都以 5 步完成混合操作本身，以 2 步完成模拟 Detect，并在到达端口后用 1 步移出。Puddle 的 5 步分成 1 步合并、4 步搅动，两者间的搬运另计。它使用 1×3 合并区、2×3 搅动区和 1×2 混合产物，C++ 使用 3×3 Mix 模块及单坐标液滴。四滴初次出现的计步边界也沿用 v1.24 各自的规则。这个对照覆盖了六个配置的流程和失败记录，操作区形状和计步边界还有差异，步数差距包含了这些因素。 [逐步轨迹](benchmarks/table_iii_v1_27/traces)
+
+### 复跑
+
+在 Visual Studio 选 `dmf_paper_parallel_experiments.exe`，把工作目录设为本版源码目录，传入 `--table-iii-pilot benchmarks/table_iii_v1_27/inputs/g4_s4.txt cpp_trace.txt`。Puddle 在同一目录使用 v1.24 的环境运行：
+
+```powershell
+./benchmarks/table_iii_v1_24/run_puddle_pilot.ps1 -PuddleCheckout C:/path/to/puddle -Scenario benchmarks/table_iii_v1_27/inputs/g4_s4.txt -Trace puddle_trace.json
+```
+
+`audit_results.py` 可从已保存的 `inputs`、`traces` 和 `logs` 重建汇总。六个场景的两种实现各重跑一次，轨迹和执行结果一致。v1.24～v1.26 的四种 Puddle 选址轨迹保持一致，C++ 的 39 项自动测试全部通过。
 
 ## 编译与运行
 

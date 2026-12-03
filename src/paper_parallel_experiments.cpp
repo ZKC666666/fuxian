@@ -41,6 +41,7 @@ constexpr char regression_pattern[] = "WOOOOOWWW";
 struct TableIiiPilot {
     ParallelCase chip{16, 2, 2};
     TrialSettings settings{};
+    std::string pattern;
 };
 
 TableIiiPilot readTableIiiPilot(const char* path) {
@@ -54,15 +55,17 @@ TableIiiPilot readTableIiiPilot(const char* path) {
     if (!(input >> field >> side) || field != "board" || side != pilot.chip.chip_side) {
         throw std::invalid_argument("expected board 16");
     }
-    const auto readCycles = [&](std::string_view label) {
-        int value = 0;
-        if (!(input >> field >> value) || field != label || value < 1 || value > 200) {
-            throw std::invalid_argument("invalid duration for " + std::string(label));
+    input >> field;
+    if (field == "groups") {
+        if (!(input >> pilot.chip.groups >> field) || pilot.chip.groups < 2 || pilot.chip.groups > 4) {
+            throw std::invalid_argument("expected 2 to 4 Table III groups");
         }
-        return value;
-    };
-    settings.mix_cycles = readCycles("mix_cycles");
-    settings.detect_cycles = readCycles("detect_cycles");
+    }
+    if (field != "mix_cycles" || !(input >> settings.mix_cycles >> field >> settings.detect_cycles) ||
+        settings.mix_cycles != 5 || field != "detect_cycles" ||
+        settings.detect_cycles < 1 || settings.detect_cycles > 200) {
+        throw std::invalid_argument("expected mix_cycles 5 and detect_cycles between 1 and 200");
+    }
     std::set<std::pair<int, int>> coordinates;
     const auto readPort = [&](const std::string& label) {
         dmf::Point point{};
@@ -88,8 +91,9 @@ TableIiiPilot readTableIiiPilot(const char* path) {
             settings.inlets->emplace(label, readPort(label));
         }
     }
-    if (!(input >> field) || field != "OO" || input >> field) {
-        throw std::invalid_argument("pilot requires two Output branches and no trailing fields");
+    if (!(input >> pilot.pattern) || pilot.pattern.size() != static_cast<std::size_t>(pilot.chip.groups) ||
+        pilot.pattern.find_first_not_of("OW") != std::string::npos || input >> field) {
+        throw std::invalid_argument("expected one O/W branch per group and no trailing fields");
     }
     return pilot;
 }
@@ -480,18 +484,24 @@ int runTableIiiPilot(const char* input_path, const char* trace_path) {
     }
     std::ofstream trace(trace_path);
     if (!trace) throw std::runtime_error("cannot create Table III trace");
-    const auto trial = runTrial(pilot.chip, {"output", "output"}, TrialMode::Immediate,
+    std::vector<std::string> outcomes;
+    for (const char branch : pilot.pattern) outcomes.emplace_back(branch == 'O' ? "output" : "waste");
+    const auto trial = runTrial(pilot.chip, outcomes, TrialMode::Immediate,
                                 dmf::CostFieldMode::WaitForLatest, &trace, &pilot.settings, true);
-    if (!trial.failure.empty() || !trial.timeout.empty()) {
-        throw std::runtime_error(trial.failure.empty() ? trial.timeout : trial.failure);
+    if (!trial.failure.empty()) {
+        throw std::runtime_error("runtime_error after_step=" + std::to_string(trial.metrics.steps) + ": " + trial.failure);
     }
-    checkGroupTimeline(trial, "OO");
+    if (!trial.timeout.empty()) {
+        throw std::runtime_error("step_limit after_step=" + std::to_string(trial.metrics.steps) + ": " + trial.timeout);
+    }
+    checkGroupTimeline(trial, pilot.pattern);
     for (std::size_t i = 0; i < trial.groups.size(); ++i) {
         const auto& group = trial.groups[i];
+        const auto terminal = group.terminal == 'O' ? "output" : "waste";
         trace << "group " << i + 1 << " mix=" << group.mix_started << ".." << group.mix_completed
               << " detect=" << group.detect_started << ".." << group.detect_completed
-              << " output_dispatch=" << group.terminal_dispatched
-              << " output_arrival=" << group.terminal_arrived << '\n';
+              << ' ' << terminal << "_dispatch=" << group.terminal_dispatched
+              << ' ' << terminal << "_arrival=" << group.terminal_arrived << '\n';
     }
     trace << "complete steps=" << trial.metrics.steps << '\n';
     trace.close();

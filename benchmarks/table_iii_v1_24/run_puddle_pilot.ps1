@@ -2,7 +2,8 @@ param(
     [Parameter(Mandatory)][string]$PuddleCheckout,
     [Parameter(Mandatory)][string]$Trace,
     [string]$Cargo = 'cargo',
-    [ValidateSet('default', 'near-inlets', 'fixed-agitate', 'both-fixed')][string]$Placement = 'default'
+    [ValidateSet('default', 'near-inlets', 'fixed-agitate', 'both-fixed')][string]$Placement = 'default',
+    [string]$Scenario = (Join-Path $PSScriptRoot 'scenario1.txt')
 )
 
 $ErrorActionPreference = 'Stop'
@@ -10,6 +11,7 @@ $upstreamRevision = 'a298abc15d8dd2215477ad171f830c04f3314e1f'
 $remote = 'https://github.com/uwmisl/puddle.git'
 $checkout = (Resolve-Path -LiteralPath $PuddleCheckout).Path
 $tracePath = $ExecutionContext.SessionState.Path.GetUnresolvedProviderPathFromPSPath($Trace)
+$fixture = (Resolve-Path -LiteralPath $Scenario).Path
 $cargoCommand = (Get-Command $Cargo -CommandType Application -ErrorAction Stop).Source
 $revision = & git -c "safe.directory=$($checkout.Replace('\','/'))" -C $checkout rev-parse HEAD
 if ($LASTEXITCODE -ne 0 -or $revision -ne $upstreamRevision) {
@@ -19,7 +21,6 @@ if ($LASTEXITCODE -ne 0 -or $revision -ne $upstreamRevision) {
 $core = Join-Path $checkout 'puddle-core'
 $parent = (Get-Item -LiteralPath (Split-Path -Parent $checkout)).FullName
 $stage = New-Item -ItemType Directory -Path (Join-Path $parent ('puddle-core-run-' + [Guid]::NewGuid().ToString('N')))
-$fixture = Join-Path $PSScriptRoot 'scenario1.txt'
 $exampleArgs = @($fixture, $tracePath)
 if ($Placement -ne 'default') { $exampleArgs += $Placement }
 Push-Location -LiteralPath $stage.FullName

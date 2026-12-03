@@ -1,0 +1,47 @@
+step=1 mix_0=waiting detect_0=waiting stale_uses=0 positions_end: | active_end: -1@(0,3):1 -2@(0,5):1 -5@(15,9):1 -6@(15,11):1 -9@(9,0):1 -10@(11,0):1 -13@(3,15):1 -14@(5,15):1 | reserved_end:
+step=2 mix_0=waiting detect_0=waiting stale_uses=0 positions_end: d1@(0,3) d2@(0,5) d3@(15,9) d4@(15,11) d5@(9,0) d6@(11,0) d7@(3,15) d8@(5,15) | active_end: | reserved_end:
+step=3 mix_0=placed detect_0=waiting stale_uses=0 positions_end: d1@(1,3) d2@(1,5) d3@(14,9) d4@(14,11) d5@(9,1) d6@(11,1) d7@(3,14) d8@(5,14) | active_end: | reserved_end: 1@(3,3):3 4@(9,9):3 2@(9,3):3 3@(3,9):3
+  d1 routing from=(0,3) target=(3,4) chosen=(1,3) layout=3 field=3 | (1,3)=score:3/next:2 | (0,4)=near_current | (-1,3)=outside | (0,2)=score:5/next:4
+step=4 mix_0=placed detect_0=waiting stale_uses=0 positions_end: d1@(2,3) d2@(2,5) d3@(13,9) d4@(13,11) d5@(9,2) d6@(11,2) d7@(3,13) d8@(5,13) | active_end: | reserved_end: 1@(3,3):3 4@(9,9):3 2@(9,3):3 3@(3,9):3
+  d1 routing from=(1,3) target=(3,4) chosen=(2,3) layout=3 field=3 | (2,3)=score:2/next:1 | (1,4)=near_previous | (0,3)=score:4/next:3/backtrack | (1,2)=score:4/next:3
+step=5 mix_0=placed detect_0=waiting stale_uses=0 positions_end: d1@(3,3) d2@(3,5) d3@(12,9) d4@(12,11) d5@(9,3) d6@(11,3) d7@(3,12) d8@(5,12) | active_end: | reserved_end: 1@(3,3):3 4@(9,9):3 2@(9,3):3 3@(3,9):3
+  d1 routing from=(2,3) target=(3,4) chosen=(3,3) layout=3 field=3 | (3,3)=score:1/next:1 | (2,4)=near_previous | (1,3)=score:3/next:2/backtrack | (2,2)=score:3/next:2
+step=6 mix_0=placed detect_0=waiting stale_uses=0 positions_end: d1@(4,3) d2@(4,5) d3@(11,9) d4@(11,11) d5@(9,4) d6@(11,4) d7@(3,11) d8@(5,11) | active_end: 2@(9,3):3 | reserved_end: 1@(3,3):3 4@(9,9):3 3@(3,9):3
+  d1 routing from=(3,3) target=(3,4) chosen=(4,3) layout=3 field=3 | (4,3)=score:2/next:1 | (3,4)=near_previous | (2,3)=score:2/next:1/backtrack | (3,2)=score:2/next:1
+step=7 mix_0=placed detect_0=waiting stale_uses=0 positions_end: d1@(3,3) d2@(5,5) d3@(10,9) d4@(10,11) d5@(9,4) d6@(11,4) d7@(3,10) d8@(5,10) | active_end: 2@(9,3):3 3@(3,9):3 | reserved_end: 1@(3,3):3 4@(9,9):3
+  d1 routing from=(4,3) target=(3,4) chosen=(3,3) layout=5 field=5 | (5,3)=score:3/next:2 | (4,4)=near_previous | (3,3)=score:1/next:1/backtrack | (4,2)=score:3/next:2
+step=8 mix_0=placed detect_0=waiting stale_uses=0 positions_end: d1@(2,3) d2@(6,5) d3@(9,9) d4@(11,11) d5@(9,4) d6@(11,4) d7@(3,10) d8@(5,10) | active_end: 2@(9,3):3 3@(3,9):3 | reserved_end: 1@(3,3):3 4@(9,9):3
+  d1 routing from=(3,3) target=(3,4) chosen=(2,3) layout=7 field=7 | (4,3)=score:2/next:1/backtrack | (3,4)=near_previous | (2,3)=score:2/next:1 | (3,2)=score:2/next:1
+step=9 mix_0=placed detect_0=waiting stale_uses=0 positions_end: d1@(2,4) d2@(6,4) d3@(8,9) d4@(12,11) d5@(9,4) d6@(11,4) d7@(3,10) d8@(5,10) | active_end: 2@(9,3):3 3@(3,9):3 | reserved_end: 1@(3,3):3 4@(9,9):3
+  d1 routing from=(2,3) target=(3,4) chosen=(2,4) layout=7 field=7 | (3,3)=score:1/next:0/backtrack | (2,4)=score:1/next:0 | (1,3)=score:3/next:2 | (2,2)=score:3/next:2
+step=10 mix_0=running detect_0=waiting stale_uses=0 positions_end: d1@(3,4) d2@(5,4) d3@(8,10) d4@(12,10) d5@(9,4) d6@(11,4) d7@(3,10) d8@(5,10) | active_end: 1@(3,3):3 2@(9,3):3 3@(3,9):3 | reserved_end: 4@(9,9):3
+  d1 routing from=(2,4) target=(3,4) chosen=(3,4) layout=7 field=7 | (3,4)=score:0/next:0 | (2,5)=score:2/next:1 | (1,4)=score:2/next:1 | (2,3)=score:2/next:1/backtrack
+step=11 mix_0=running detect_0=waiting stale_uses=0 positions_end: d1@(3,4) d2@(5,4) d3@(9,10) d4@(11,10) d7@(3,10) d8@(5,10) d11@(10,4) | active_end: 1@(3,3):3 4@(9,9):3 3@(3,9):3 | reserved_end:
+step=12 mix_0=running detect_0=waiting stale_uses=0 positions_end: d1@(3,4) d2@(5,4) d3@(9,10) d4@(11,10) d11@(10,4) d12@(4,10) | active_end: 1@(3,3):3 4@(9,9):3 2@(9,3):3 | reserved_end:
+step=13 mix_0=running detect_0=waiting stale_uses=0 positions_end: d1@(3,4) d2@(5,4) d3@(9,10) d4@(11,10) d11@(10,4) d12@(4,10) | active_end: 1@(3,3):3 4@(9,9):3 2@(9,3):3 3@(3,9):3 | reserved_end:
+step=14 mix_0=running detect_0=waiting stale_uses=0 positions_end: d1@(3,4) d2@(5,4) d3@(9,10) d4@(11,10) d12@(4,10) d15@(10,4) | active_end: 1@(3,3):3 4@(9,9):3 3@(3,9):3 | reserved_end:
+step=15 mix_0=completed detect_0=waiting stale_uses=0 positions_end: d3@(9,10) d4@(11,10) d9@(4,4) d15@(11,4) d16@(4,10) | active_end: 4@(9,9):3 | reserved_end:
+step=16 mix_0=completed detect_0=running stale_uses=0 positions_end: d9@(4,4) d10@(10,10) d15@(12,4) d16@(3,10) | active_end: 1@(3,3):3 | reserved_end:
+step=17 mix_0=completed detect_0=running stale_uses=0 positions_end: d9@(4,4) d10@(10,10) d15@(13,4) d16@(2,10) | active_end: 1@(3,3):3 4@(9,9):3 | reserved_end:
+step=18 mix_0=completed detect_0=completed stale_uses=0 positions_end: d10@(10,10) d13@(4,4) d15@(14,4) d16@(1,10) | active_end: 4@(9,9):3 | reserved_end:
+step=19 mix_0=completed detect_0=completed stale_uses=0 positions_end: d13@(5,4) d14@(10,10) d15@(15,4) d16@(0,10) | active_end: | reserved_end:
+step=20 mix_0=completed detect_0=completed stale_uses=0 positions_end: d13@(6,4) d14@(9,10) d15@(15,3) d16@(0,11) | active_end: | reserved_end:
+step=21 mix_0=completed detect_0=completed stale_uses=0 positions_end: d13@(7,4) d14@(8,10) d15@(15,2) d16@(0,12) | active_end: | reserved_end:
+step=22 mix_0=completed detect_0=completed stale_uses=0 positions_end: d13@(8,4) d14@(7,10) d15@(15,1) d16@(0,13) | active_end: | reserved_end:
+step=23 mix_0=completed detect_0=completed stale_uses=0 positions_end: d13@(9,4) d14@(6,10) d15@(15,0) d16@(0,14) | active_end: | reserved_end:
+step=24 mix_0=completed detect_0=completed stale_uses=0 positions_end: d13@(10,4) d14@(5,10) | active_end: | reserved_end:
+step=25 mix_0=completed detect_0=completed stale_uses=0 positions_end: d13@(11,4) d14@(4,10) | active_end: | reserved_end:
+step=26 mix_0=completed detect_0=completed stale_uses=0 positions_end: d13@(12,4) d14@(3,10) | active_end: | reserved_end:
+step=27 mix_0=completed detect_0=completed stale_uses=0 positions_end: d13@(13,4) d14@(2,10) | active_end: | reserved_end:
+step=28 mix_0=completed detect_0=completed stale_uses=0 positions_end: d13@(14,4) d14@(1,10) | active_end: | reserved_end:
+step=29 mix_0=completed detect_0=completed stale_uses=0 positions_end: d13@(15,4) d14@(0,10) | active_end: | reserved_end:
+step=30 mix_0=completed detect_0=completed stale_uses=0 positions_end: d13@(15,3) d14@(0,11) | active_end: | reserved_end:
+step=31 mix_0=completed detect_0=completed stale_uses=0 positions_end: d13@(15,2) d14@(0,12) | active_end: | reserved_end:
+step=32 mix_0=completed detect_0=completed stale_uses=0 positions_end: d13@(15,1) d14@(0,13) | active_end: | reserved_end:
+step=33 mix_0=completed detect_0=completed stale_uses=0 positions_end: d13@(15,0) d14@(0,14) | active_end: | reserved_end:
+step=34 mix_0=completed detect_0=completed stale_uses=0 positions_end: | active_end: | reserved_end:
+group 1 mix=10..15 detect=16..18 output_dispatch=19 output_arrival=33
+group 2 mix=11..16 detect=17..19 waste_dispatch=20 waste_arrival=33
+group 3 mix=6..11 detect=12..14 output_dispatch=15 output_arrival=23
+group 4 mix=7..12 detect=13..15 waste_dispatch=16 waste_arrival=23
+complete steps=34

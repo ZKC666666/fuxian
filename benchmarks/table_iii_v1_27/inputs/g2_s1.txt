@@ -1,0 +1,11 @@
+board 16
+groups 2
+mix_cycles 5
+detect_cycles 2
+output 15 0
+waste 0 14
+source_0_a 0 3
+source_0_b 0 5
+source_1_a 15 9
+source_1_b 15 11
+OO

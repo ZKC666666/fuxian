@@ -1,0 +1,2 @@
+exit_code=1
+Error: "runtime_error planning after_step=70: RouteError(NoRoute { agents: [Agent { id: 13, source: (1, 13), destination: (14, 0), dimensions: (2, 1) }, Agent { id: 10, source: (2, 9), destination: (0, 15), dimensions: (2, 1) }] })"
