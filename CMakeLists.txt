@@ -125,6 +125,9 @@ add_test(NAME batch_demo COMMAND am_dmf batch)
 add_test(NAME paper_parallel_scenario1 COMMAND dmf_paper_parallel_experiments
          paper_parallel_scenario1.csv)
 add_test(NAME paper_table_iv_pilot COMMAND dmf_paper_parallel_experiments --table-iv-pilot)
+add_test(NAME paper_table_iv_waste COMMAND dmf_paper_parallel_experiments
+         --table-iv-pilot paper_table_iv_waste_check.txt OOOOOOOOW)
+set_tests_properties(paper_table_iv_waste PROPERTIES PASS_REGULAR_EXPRESSION "outputs=8")
 add_test(NAME paper_parallel_seed1601 COMMAND dmf_paper_parallel_experiments --check-1601)
 add_test(NAME paper_parallel_15_scenario1 COMMAND dmf_paper_parallel_experiments --groups 15)
 add_test(NAME paper_parallel_25_scenario1 COMMAND dmf_paper_parallel_experiments --groups 25)

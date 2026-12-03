@@ -1,0 +1,5 @@
+scenario,output_percent,complete,total,min_steps,max_steps,mean_steps,mean_last_detect,mean_last_removed,mean_steps_after_last_detect,mean_terminal_wait,mean_loop_ms,paper_mean_steps
+1,100,5,5,110,110,110.00,29.00,110.00,81.00,0.00,0.057156,228.00
+2,90,5,5,104,110,107.60,29.00,107.60,78.60,0.00,0.054666,240.80
+3,70,5,5,104,124,114.40,29.00,114.40,85.40,0.00,0.055435,188.80
+4,50,5,5,92,124,114.00,29.00,114.00,85.00,0.00,0.056870,212.00

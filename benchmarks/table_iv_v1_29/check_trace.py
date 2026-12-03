@@ -1,4 +1,4 @@
-"""独立逐格复核 Table IV 的 2×2、9 组全 Output 案例。"""
+"""独立逐格复核 Table IV 的 2×2、9 组案例。"""
 
 from itertools import combinations
 from pathlib import Path
@@ -10,6 +10,7 @@ BOARD = 60
 SIDE = 2
 GROUPS = 9
 OUTPUT = (58, 0)
+WASTE = (0, 58)
 INLETS = (
     (0, 6), (0, 10), (0, 18), (0, 22), (0, 30), (0, 34),
     (58, 6), (58, 10), (58, 18), (58, 22), (58, 30), (58, 34),
@@ -55,15 +56,16 @@ def read_trace(path):
                        for key, x, y, side in entries})
     intervals = re.findall(
         r"^group (\d+) mix=(\d+)\.\.(\d+) detect=(\d+)\.\.(\d+) "
-        r"output_dispatch=(\d+) output_arrival=(\d+)$", text, re.M)
-    require(len(intervals) == GROUPS and f"complete steps={len(positions) - 1}" in text,
+        r"(?P<port>output|waste)_dispatch=(\d+) (?P=port)_arrival=(\d+)$", text, re.M)
+    require(len(intervals) == GROUPS and text.splitlines()[-1] == f"complete steps={len(positions) - 1}",
             "trace does not report completion for all groups")
-    return positions, active, [tuple(map(int, row)) for row in intervals]
+    groups = [(*map(int, row[:5]), row[5], *map(int, row[6:])) for row in intervals]
+    return positions, active, groups
 
 
-def audit_groups(frames, intervals):
+def audit_groups(frames, intervals, pattern):
     owners = [{} for _ in frames]
-    for group, (key, mix_start, mix_end, detect_start, detect_end, dispatch, arrival) in enumerate(intervals):
+    for group, (key, mix_start, mix_end, detect_start, detect_end, terminal, dispatch, arrival) in enumerate(intervals):
         require(key == group + 1 and 0 < mix_start < mix_end < detect_start < detect_end < dispatch <= arrival
                 and arrival + 1 < len(frames), "bad group operation order")
         require(mix_end - mix_start == 3 and detect_end - detect_start == 2, "wrong operation duration")
@@ -80,8 +82,10 @@ def audit_groups(frames, intervals):
                 and mixed in frames[mix_end], "missing Mix result or consumed inputs")
         require(frames[detect_end - 1][mixed] == frames[detect_end][detected]
                 and mixed not in frames[detect_end], "Detect changed the footprint position")
-        require(frames[arrival][detected] == OUTPUT and detected not in frames[arrival + 1],
-                "droplet was not removed from the Output footprint")
+        expected = "output" if pattern[group] == "O" else "waste"
+        port = OUTPUT if terminal == "output" else WASTE
+        require(terminal == expected and frames[arrival][detected] == port and detected not in frames[arrival + 1],
+                f"group {key} was not removed from its expected {expected} port")
     require(not frames[-1] and max(row[-1] for row in intervals) + 1 == len(frames) - 1,
             "leftover droplets or wrong completion step")
     return owners
@@ -121,8 +125,25 @@ def audit_movement(frames, blockages, owners):
         earlier, previous = previous, current
 
 
+def audit_trace(path, pattern):
+    require(len(pattern) == GROUPS and set(pattern) <= {"O", "W"}, "expected nine O/W letters")
+    frames, active, intervals = read_trace(path)
+    audit_movement(frames, active, audit_groups(frames, intervals, pattern))
+    terminal_wait = 0
+    for key, *_, dispatch, arrival in intervals:
+        droplet = 3 * GROUPS + key
+        if dispatch != arrival:
+            terminal_wait += sum(frames[step][droplet] == frames[step - 1][droplet]
+                                 for step in range(dispatch, arrival + 1))
+    return dict(steps=len(frames) - 1, last_detect=max(row[4] for row in intervals),
+                last_arrival=max(row[-1] for row in intervals), terminal_wait=terminal_wait,
+                output_arrivals=sum(row[5] == "output" for row in intervals),
+                waste_arrivals=sum(row[5] == "waste" for row in intervals))
+
+
 if __name__ == "__main__":
     trace = Path(sys.argv[1]) if len(sys.argv) > 1 else Path(__file__).with_name("scenario1_trace.txt")
-    frames, active, intervals = read_trace(trace)
-    audit_movement(frames, active, audit_groups(frames, intervals))
-    print(f"Audited {len(frames) - 1} steps, {len(intervals)} completed outputs, {trace}")
+    pattern = sys.argv[2] if len(sys.argv) > 2 else "O" * GROUPS
+    result = audit_trace(trace, pattern)
+    print(f"Audited {result['steps']} steps, {result['output_arrivals']} outputs, "
+          f"{result['waste_arrivals']} waste, {trace}")

@@ -37,6 +37,8 @@ using dmf::paper::CalibrationCase;
 constexpr int max_steps = 1000;
 constexpr dmf::DropletId watched_droplet = 1;
 constexpr char regression_pattern[] = "WOOOOOWWW";
+constexpr std::array<int, 4> output_probabilities{100, 90, 70, 50};
+constexpr ParallelCase table_iv_case{60, 4, group_count, 2};
 
 struct TableIiiPilot {
     ParallelCase chip{16, 2, 2};
@@ -515,29 +517,51 @@ int runTableIiiPilot(const char* input_path, const char* trace_path) {
     return 0;
 }
 
-int runTableIvPilot(const char* trace_path) {
-    constexpr ParallelCase config{60, 4, group_count, 2};
-    const TrialSettings settings{config.outputPort()};
+std::string outcomePattern(const std::vector<std::string>& outcomes) {
+    std::string pattern;
+    for (const auto& outcome : outcomes) pattern += outcome == "output" ? 'O' : 'W';
+    return pattern;
+}
+
+TrialResult runTableIvTrial(const std::vector<std::string>& outcomes, const char* trace_path) {
+    const TrialSettings settings{table_iv_case.outputPort()};
     std::ofstream trace;
     if (trace_path) {
         trace.open(trace_path);
         if (!trace) throw std::runtime_error("cannot create Table IV trace");
-        trace << "board=" << config.chip_side << " droplet_side=" << config.droplet_side
+        trace << "board=" << table_iv_case.chip_side << " droplet_side=" << table_iv_case.droplet_side
               << " clearance=1 output=(" << settings.output_port.x << ',' << settings.output_port.y
               << ") mix_cycles=" << settings.mix_cycles << " detect_cycles=" << settings.detect_cycles << '\n';
     }
-    const auto trial = runTrial(config, std::vector<std::string>(config.groups, "output"),
-                                TrialMode::Immediate, dmf::CostFieldMode::WaitForLatest,
-                                trace_path ? &trace : nullptr, &settings, true);
+    auto trial = runTrial(table_iv_case, outcomes, TrialMode::Immediate,
+                          dmf::CostFieldMode::WaitForLatest, trace_path ? &trace : nullptr,
+                          &settings, true);
+    const bool complete = trial.failure.empty() && trial.timeout.empty();
+    if (complete) checkGroupTimeline(trial, outcomePattern(outcomes));
+    if (trace_path) {
+        if (complete) {
+            writeGroupTrace(trace, trial);
+        } else {
+            trace << "incomplete steps=" << trial.metrics.steps << ' '
+                  << (trial.failure.empty() ? trial.timeout : trial.failure) << '\n';
+        }
+        trace.close();
+        if (!trace) throw std::runtime_error("cannot write Table IV trace");
+    }
+    return trial;
+}
+
+int runTableIvPilot(const char* trace_path, std::string_view pattern) {
+    if (pattern.size() != static_cast<std::size_t>(table_iv_case.groups) ||
+        pattern.find_first_not_of("OW") != std::string_view::npos) {
+        throw std::invalid_argument("pilot pattern must contain exactly nine O/W letters");
+    }
+    std::vector<std::string> outcomes;
+    for (const char branch : pattern) outcomes.emplace_back(branch == 'O' ? "output" : "waste");
+    const auto trial = runTableIvTrial(outcomes, trace_path);
     if (!trial.failure.empty() || !trial.timeout.empty()) {
         throw std::runtime_error("after_step=" + std::to_string(trial.metrics.steps) + ": " +
                                  (trial.failure.empty() ? trial.timeout : trial.failure));
-    }
-    checkGroupTimeline(trial, std::string(config.groups, 'O'));
-    if (trace_path) {
-        writeGroupTrace(trace, trial);
-        trace.close();
-        if (!trace) throw std::runtime_error("cannot write Table IV trace");
     }
     std::cout << "Table IV pilot complete, steps=" << trial.metrics.steps
               << ", outputs=" << trial.milestones.output_arrivals;
@@ -547,6 +571,42 @@ int runTableIvPilot(const char* trace_path) {
         std::cout << ", mean_loop_ms=" << std::fixed << std::setprecision(4) << mean_ms;
     }
     std::cout << '\n';
+    return 0;
+}
+
+int runTableIvScenario(std::string_view scenario_arg, std::string_view seed_arg, const char* trace_path) {
+    int scenario = 0;
+    unsigned seed = 0;
+    const auto scenario_end = scenario_arg.data() + scenario_arg.size();
+    const auto seed_end = seed_arg.data() + seed_arg.size();
+    const auto parsed_scenario = std::from_chars(scenario_arg.data(), scenario_end, scenario);
+    const auto parsed_seed = std::from_chars(seed_arg.data(), seed_end, seed);
+    if (parsed_scenario.ec != std::errc{} || parsed_scenario.ptr != scenario_end ||
+        scenario < 1 || scenario > static_cast<int>(output_probabilities.size()) ||
+        parsed_seed.ec != std::errc{} || parsed_seed.ptr != seed_end) {
+        throw std::invalid_argument("expected scenario 1..4 and an unsigned integer seed");
+    }
+    const auto probability = output_probabilities.at(scenario - 1);
+    const auto outcomes = outcomesFor(table_iv_case, probability, seed);
+    const auto trial = runTableIvTrial(outcomes, trace_path);
+    int last_arrival = 0;
+    int waste_arrivals = 0;
+    for (const auto& group : trial.groups) {
+        last_arrival = std::max(last_arrival, group.terminal_arrived);
+        if (group.terminal == 'W' && group.terminal_arrived != 0) ++waste_arrivals;
+    }
+    const char* status = !trial.failure.empty() ? "failed" : !trial.timeout.empty() ? "timeout" : "complete";
+    std::cout << "scenario=" << scenario << " output_percent=" << probability << " seed=" << seed
+              << " pattern=" << outcomePattern(outcomes) << " status=" << status
+              << " steps=" << trial.metrics.steps << " output_arrivals=" << trial.milestones.output_arrivals
+              << " waste_arrivals=" << waste_arrivals << " last_detect=" << trial.milestones.last_detect
+              << " last_arrival=" << last_arrival;
+    if (!trace_path) std::cout << " loop_us=" << trial.metrics.loop_microseconds;
+    std::cout << '\n';
+    if (!trial.failure.empty() || !trial.timeout.empty()) {
+        std::cerr << (trial.failure.empty() ? trial.timeout : trial.failure) << '\n';
+        return 1;
+    }
     return 0;
 }
 
@@ -592,17 +652,13 @@ RunCounts runExperiments(std::ostream& out, const ParallelCase& config, TrialSui
                          "terminal_arrival_step,terminal_move_count,terminal_wait_cycles\n";
     }
     out << std::fixed << std::setprecision(6);
-    const std::array<int, 4> probabilities{100, 90, 70, 50};
     for (int scenario = 0; scenario < (suite == TrialSuite::ScenarioOne ? 1 : 4); ++scenario) {
         for (int repeat = 0; repeat < 5; ++repeat) {
             const unsigned seed = 1400U + static_cast<unsigned>(100 * scenario + repeat);
-            const auto outcomes = outcomesFor(config, probabilities[scenario], seed);
+            const auto outcomes = outcomesFor(config, output_probabilities[scenario], seed);
             const int realized = static_cast<int>(std::count(outcomes.begin(),
                                                              outcomes.end(), "output"));
-            std::string pattern;
-            for (const auto& outcome : outcomes) {
-                pattern += outcome == "output" ? 'O' : 'W';
-            }
+            const auto pattern = outcomePattern(outcomes);
             for (const auto mode : modes) {
                 std::string group_key;
                 if (group_output) {
@@ -610,7 +666,7 @@ RunCounts runExperiments(std::ostream& out, const ParallelCase& config, TrialSui
                                 ',' + std::to_string(seed) + ',' + modeName(mode);
                 }
                 out << config.chip_side << ',' << config.groups << ',' << scenario + 1
-                    << ',' << probabilities[scenario] << ',' << seed
+                    << ',' << output_probabilities[scenario] << ',' << seed
                     << ',' << pattern << ',' << realized << ','
                     << modeName(mode) << ',';
                 try {
@@ -871,12 +927,25 @@ int checkSeed1601() {
 
 int main(int argc, char** argv) {
     if (argc >= 2 && std::string_view(argv[1]) == "--table-iv-pilot") {
-        if (argc > 3) {
-            std::cerr << "usage: dmf_paper_parallel_experiments --table-iv-pilot [TRACE]\n";
+        if (argc > 4) {
+            std::cerr << "usage: dmf_paper_parallel_experiments --table-iv-pilot [TRACE [PATTERN]]\n";
             return 2;
         }
         try {
-            return runTableIvPilot(argc == 3 ? argv[2] : nullptr);
+            return runTableIvPilot(argc >= 3 ? argv[2] : nullptr,
+                                   argc == 4 ? std::string(argv[3]) : std::string(table_iv_case.groups, 'O'));
+        } catch (const std::exception& error) {
+            std::cerr << "Table IV: " << error.what() << '\n';
+            return 1;
+        }
+    }
+    if (argc >= 2 && std::string_view(argv[1]) == "--table-iv-scenario") {
+        if (argc < 4 || argc > 5) {
+            std::cerr << "usage: dmf_paper_parallel_experiments --table-iv-scenario SCENARIO SEED [TRACE]\n";
+            return 2;
+        }
+        try {
+            return runTableIvScenario(argv[2], argv[3], argc == 5 ? argv[4] : nullptr);
         } catch (const std::exception& error) {
             std::cerr << "Table IV: " << error.what() << '\n';
             return 1;

@@ -2,7 +2,7 @@
 
 本工程依据论文 [A Two-Layer Decoupled Synthesis Framework for Uncertain Biochemical Protocols on Active-Matrix Digital Microfluidic Platforms](https://doi.org/10.1109/TCAD.2026.3721419) 逐步复现。论文给出了框架和伪代码，没有公开完整实现与实验生成程序。工程使用 C++17，文档使用中文。
 
-本源码为 **v1.29 Table IV 大液滴最小试验**。每个正式版本都用 Git 标签保存，桌面的 `PROJECT/versions/版本号` 可独立用 Visual Studio 打开。此前的探索原型保存在 Git 标签 `v0.0-prototype`。
+本源码为 **v1.30 Table IV 大液滴四场景对照**。每个正式版本都用 Git 标签保存，桌面的 `PROJECT/versions/版本号` 可独立用 Visual Studio 打开。此前的探索原型保存在 Git 标签 `v0.0-prototype`。
 
 ## 先理解两个图
 
@@ -1002,6 +1002,33 @@ python -B benchmarks/table_iii_v1_28/check_traces.py
 
 ```powershell
 python -B benchmarks/table_iv_v1_29/check_trace.py
+```
+
+## v1.30 Table IV 大液滴四场景对照
+
+补齐 Table IV 第一行。沿用 v1.29 的 `60×60` 阵列、`2×2` 液滴、9 组混合、端口、模块布局和 1/3/2/1 步的操作时长。每个场景按 Table I 的种子规则预先固定 5 个种子。每组检测结果独立生成，概率表示走 Output 的机会。比如 70% 场景的种子 `1602` 实际有 9 组走 Output。100% 场景的五次运行共享同一个分支序列。
+
+| Output 概率 | 完成 | 本次平均步数 | 本次最短～最长 | 最后一次检测完成 | 检测全部完成后平均还需 | 论文平均步数 |
+| ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| 100% | 5/5 | 110.00 | 110～110 | 29 | 81.00 | 228.00 |
+| 90% | 5/5 | 107.60 | 104～110 | 29 | 78.60 | 240.80 |
+| 70% | 5/5 | 114.40 | 104～124 | 29 | 85.40 | 188.80 |
+| 50% | 5/5 | 114.00 | 92～124 | 29 | 85.00 | 212.00 |
+
+20 次都在第 29 步结束最后一次 Detect。分支改变了末端运输的距离，也改变了最后移出的是哪一组。例如第 4 组走 Waste 的种子 `1600`、`1603`、`1700`、`1701`、`1703` 都以 124 步结束。该组检测结束时的液滴左上角是 `(44,8)`，到 Waste `(0,58)` 最少要横向走 44 步、纵向走 50 步。它在第 30 步开始走，第 123 步到达，随后用 1 步移出。液滴在本次终端运输期间没有原地等待，轨迹中的额外移动也会计入输运步数。 [逐次结果](benchmarks/table_iv_v1_30/results/trials.csv) · [种子 1600 的轨迹](benchmarks/table_iv_v1_30/results/traces/s3_1600.txt)
+
+这里的前后阶段划分解释了本次各场景之间的步数变化。论文只公布了对应的汇总值，本次布局和时长是工程设定。关闭轨迹输出后，各场景的平均单步控制循环耗时为 0.0547～0.0572 ms，计时口径沿用 v1.29。论文该行给出的 DecT 为 2.95 ms，硬件和计时口径不同。 [场景汇总](benchmarks/table_iv_v1_30/results/summary.csv)
+
+先用 `OOOOOOOOW` 预检，确认第 9 组在第 57 步到达废液口、第 58 步移出。随后批量运行每个种子，对照有轨迹和无轨迹两次运行的完成状态及关键时间。20 份轨迹逐格通过边界、间距、活动模块、出口和移出检查。重跑的 20 份轨迹完全一致。41 项 CTest 全通过，v1.29 的全 Output 轨迹也保持一致。 [废液预检轨迹](benchmarks/table_iv_v1_30/waste_preflight.txt)
+
+### 在 Visual Studio 里复跑
+
+打开本版源码目录，选 `dmf_paper_parallel_experiments.exe`。在启动参数里填 `--table-iv-scenario 3 1600 table_iv_trace.txt`，即可复跑上述 124 步案例。最后一个参数是轨迹文件名。省略它可测单步控制循环时间。
+
+也可以在编译完成后用 Python 跑四个场景。在下方命令里填入编译产物的实际路径，脚本会创建 `table_iv_results` 并保存逐次结果、汇总和完整轨迹。
+
+```powershell
+python -B benchmarks/table_iv_v1_30/run_scenarios.py C:/path/to/dmf_paper_parallel_experiments.exe table_iv_results
 ```
 
 ## 编译与运行

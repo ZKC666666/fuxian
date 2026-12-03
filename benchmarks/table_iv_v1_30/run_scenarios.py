@@ -1,0 +1,111 @@
+"""运行并核对 Table IV 的 60×60、2×2 液滴、9 组混合四场景。"""
+
+import argparse
+import csv
+from pathlib import Path
+from statistics import mean
+import subprocess
+import sys
+
+
+sys.path.insert(0, str(Path(__file__).resolve().parent.with_name("table_iv_v1_29")))
+from check_trace import audit_trace, require
+
+
+PAPER = ((100, 228.00), (90, 240.80), (70, 188.80), (50, 212.00))
+
+
+def invoke(args):
+    try:
+        result = subprocess.run(args, capture_output=True, text=True, timeout=30, check=False)
+    except subprocess.TimeoutExpired:
+        return {}, "wall_timeout", "process exceeded 30 seconds"
+    line = result.stdout.strip()
+    fields = dict(token.split("=", 1) for token in line.split() if "=" in token)
+    if result.returncode:
+        return fields, fields.get("status", "failed"), result.stderr.strip() or line
+    return fields, fields.get("status", "failed"), result.stderr.strip()
+
+
+def run_case(exe, directory, scenario, probability, seed):
+    trace = Path("traces") / f"s{scenario}_{seed}.txt"
+    args = [str(exe), "--table-iv-scenario", str(scenario), str(seed)]
+    measured, status, error = invoke(args)
+    replay, replay_status, replay_error = invoke([*args, str(directory / trace)])
+    pattern = measured.get("pattern", replay.get("pattern", ""))
+    row = dict(scenario=scenario, output_percent=probability, seed=seed, pattern=pattern,
+               status=status, steps=measured.get("steps", ""), output_arrivals=measured.get("output_arrivals", ""),
+               waste_arrivals=measured.get("waste_arrivals", ""), last_detect=measured.get("last_detect", ""),
+               last_arrival=measured.get("last_arrival", ""), last_removed="", steps_after_last_detect="",
+               terminal_wait="", mean_loop_ms="", trace=trace.as_posix() if (directory / trace).is_file() else "",
+               error=" | ".join(message for message in (error, replay_error) if message))
+    try:
+        require(status == replay_status, f"measured and replay statuses differ: {status}, {replay_status}")
+        if status != "complete":
+            return row
+        require({key: value for key, value in measured.items() if key != "loop_us"} == replay,
+                "measured and replay milestones differ")
+        require((int(measured["scenario"]), int(measured["output_percent"]), int(measured["seed"])) ==
+                (scenario, probability, seed), "wrong scenario or seed")
+        checked = audit_trace(directory / trace, pattern)
+        steps, detected = checked["steps"], checked["last_detect"]
+        for key in ("steps", "last_detect", "last_arrival", "output_arrivals", "waste_arrivals"):
+            require(checked[key] == int(measured[key]), f"trace and program disagree about {key}")
+        require(scenario != 1 or steps == 110, "100% Output case changed from the v1.29 result")
+        row.update(last_removed=checked["last_arrival"] + 1, steps_after_last_detect=steps - detected,
+                   terminal_wait=checked["terminal_wait"], mean_loop_ms=f"{int(measured['loop_us']) / (steps * 1000):.6f}")
+    except (OSError, ValueError, KeyError) as issue:
+        row.update(status="validation_failed", error=str(issue))
+    return row
+
+
+def write_csv(path, rows):
+    with path.open("w", encoding="utf-8", newline="") as stream:
+        writer = csv.DictWriter(stream, fieldnames=rows[0].keys(), lineterminator="\n")
+        writer.writeheader()
+        writer.writerows(rows)
+
+
+def summarize(rows):
+    summary = []
+    for scenario, (probability, paper_steps) in enumerate(PAPER, 1):
+        cases = [case for case in rows if case["scenario"] == scenario]
+        complete = [case for case in cases if case["status"] == "complete"]
+        entry = dict(scenario=scenario, output_percent=probability, complete=len(complete),
+                     total=len(cases), min_steps="", max_steps="", mean_steps="",
+                     mean_last_detect="", mean_last_removed="", mean_steps_after_last_detect="",
+                     mean_terminal_wait="", mean_loop_ms="", paper_mean_steps=f"{paper_steps:.2f}")
+        if complete:
+            numbers = [int(case["steps"]) for case in complete]
+            entry.update(min_steps=min(numbers), max_steps=max(numbers))
+            for metric in ("steps", "last_detect", "last_removed", "steps_after_last_detect",
+                           "terminal_wait", "loop_ms"):
+                field = "mean_loop_ms" if metric == "loop_ms" else metric
+                digits = 6 if metric == "loop_ms" else 2
+                entry[f"mean_{metric}"] = f"{mean(float(case[field]) for case in complete):.{digits}f}"
+        summary.append(entry)
+    return summary
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("executable", type=Path)
+    parser.add_argument("results_directory", type=Path)
+    args = parser.parse_args()
+    exe, directory = args.executable.resolve(strict=True), args.results_directory.resolve()
+    (directory / "traces").mkdir(parents=True, exist_ok=False)
+    rows = []
+    for scenario, (probability, _) in enumerate(PAPER, 1):
+        for repeat in range(5):
+            seed = 1400 + 100 * (scenario - 1) + repeat
+            row = run_case(exe, directory, scenario, probability, seed)
+            rows.append(row)
+            print(f"scenario={scenario} seed={seed} pattern={row['pattern']} "
+                  f"status={row['status']} steps={row['steps']}")
+    write_csv(directory / "trials.csv", rows)
+    write_csv(directory / "summary.csv", summarize(rows))
+    return int(any(row["status"] != "complete" for row in rows))
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
