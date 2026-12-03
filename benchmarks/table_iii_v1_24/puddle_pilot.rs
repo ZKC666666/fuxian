@@ -113,18 +113,22 @@ fn board(settings: &Settings) -> Grid {
 }
 
 #[derive(Debug)]
-struct FixedCombine {
-    native: Combine,
+struct FixedPlacement<C> {
+    native: C,
     offset: Location,
 }
 
-impl Command for FixedCombine {
+impl<C: Command> Command for FixedPlacement<C> {
     fn input_droplets(&self) -> Vec<DropletId> {
         self.native.input_droplets()
     }
 
     fn output_droplets(&self) -> Vec<DropletId> {
         self.native.output_droplets()
+    }
+
+    fn bypass(&self, view: &GridView) -> bool {
+        self.native.bypass(view)
     }
 
     fn request(&self, view: &GridView) -> CommandRequest {
@@ -137,7 +141,7 @@ impl Command for FixedCombine {
                 view.grid
                     .get_cell(target)
                     .map_or(false, |cell| electrode.is_compatible(cell)),
-                "invalid fixed Combine cell {:?}",
+                "invalid fixed placement cell {:?}",
                 target
             );
         }
@@ -145,8 +149,27 @@ impl Command for FixedCombine {
         request
     }
 
+    fn pre_run(&self, view: &mut GridSubView) {
+        self.native.pre_run(view);
+    }
+
     fn run(&mut self, view: &mut GridSubView) -> RunStatus {
         self.native.run(view)
+    }
+
+    fn finalize(&mut self, view: &GridSubView) {
+        self.native.finalize(view);
+    }
+
+    fn abort(&mut self, error: PlanError) {
+        self.native.abort(error);
+    }
+}
+
+fn command_at<C: Command + 'static>(native: C, offset: Option<Location>) -> Box<dyn Command> {
+    match offset {
+        Some(offset) => Box::new(FixedPlacement { native, offset }),
+        None => Box::new(native),
     }
 }
 
@@ -189,35 +212,43 @@ impl Command for FixedDetect {
     }
 }
 
+struct MixOffsets {
+    combine: Option<Location>,
+    agitate: Option<Location>,
+}
+
 fn add_mix(
     graph: &mut Graph,
     a: DropletId,
     b: DropletId,
     merged: DropletId,
     mixed: DropletId,
-    combine_offset: Option<Location>,
+    offsets: MixOffsets,
 ) -> Result<(), Error> {
-    let native = Combine::new(a, b, merged)?;
-    let combine: Box<dyn Command> = match combine_offset {
-        Some(offset) => Box::new(FixedCombine { native, offset }),
-        None => Box::new(native),
-    };
+    let combine = command_at(Combine::new(a, b, merged)?, offsets.combine);
+    let agitate = command_at(Agitate::new(merged, mixed)?, offsets.agitate);
     graph
         .add_command(combine)
         .map_err(|error| format!("add Combine: {:?}", error))?;
     graph
-        .add_command(Box::new(Agitate::new(merged, mixed)?))
+        .add_command(agitate)
         .map_err(|error| format!("add Agitate: {:?}", error))?;
     Ok(())
 }
 
 fn run() -> Result<(), Error> {
     let args: Vec<_> = env::args_os().collect();
-    let combine_offsets = match args.len() {
-        3 => [None, None],
-        4 if args[3] == "near-inlets" => [Some(yx(3, 3)), Some(yx(9, 9))],
-        _ => return Err("usage: table_iii_pilot SCENARIO TRACE_JSON [near-inlets]".into()),
-    };
+    let (fix_combine, fix_agitate) =
+        match args.len() {
+            3 => (false, false),
+            4 if args[3] == "near-inlets" => (true, false),
+            4 if args[3] == "fixed-agitate" => (false, true),
+            4 if args[3] == "both-fixed" => (true, true),
+            _ => return Err(
+                "usage: table_iii_pilot SCENARIO TRACE_JSON [near-inlets|fixed-agitate|both-fixed]"
+                    .into(),
+            ),
+        };
     let settings = Settings::read(Path::new(&args[1]))?;
     let grid = board(&settings);
     let id = |id| DropletId { id, process_id: 0 };
@@ -232,7 +263,7 @@ fn run() -> Result<(), Error> {
             )?))
             .map_err(|error| format!("add Input: {:?}", error))?;
     }
-    for (group, offset) in combine_offsets.iter().copied().enumerate() {
+    for (group, offset) in [yx(3, 3), yx(9, 9)].iter().copied().enumerate() {
         let merged = id(4 + 3 * group);
         let mixed = id(5 + 3 * group);
         let detected = id(6 + 3 * group);
@@ -242,7 +273,10 @@ fn run() -> Result<(), Error> {
             id(2 * group + 1),
             merged,
             mixed,
-            offset,
+            MixOffsets {
+                combine: fix_combine.then_some(offset),
+                agitate: fix_agitate.then_some(offset),
+            },
         )?;
         graph
             .add_command(Box::new(FixedDetect {

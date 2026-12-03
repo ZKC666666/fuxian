@@ -2,7 +2,7 @@
 
 本工程依据论文 [A Two-Layer Decoupled Synthesis Framework for Uncertain Biochemical Protocols on Active-Matrix Digital Microfluidic Platforms](https://doi.org/10.1109/TCAD.2026.3721419) 逐步复现。论文给出了框架和伪代码，没有公开完整实现与实验生成程序。工程使用 C++17，文档使用中文。
 
-本源码为 **v1.25：Table III 的 Puddle 合并选址对照**。每个正式版本都用 Git 标签保存，桌面的 `PROJECT/versions/版本号` 可独立用 Visual Studio 打开。此前的探索原型保存在 Git 标签 `v0.0-prototype`。
+本源码为 **v1.26：Table III 的 Puddle 合并与搅动选址对照**。每个正式版本都用 Git 标签保存，桌面的 `PROJECT/versions/版本号` 可独立用 Visual Studio 打开。此前的探索原型保存在 Git 标签 `v0.0-prototype`。
 
 ## 先理解两个图
 
@@ -881,6 +881,35 @@ python benchmarks/table_iii_v1_25/analyze_placement.py default.json fixed.json m
 ```
 
 脚本检查两条轨迹的边界、逐步移动、液滴间距和两次输出。默认位置的 76 条记录与 v1.24 一致，固定位置重跑的原始轨迹也完全一致。
+
+## v1.26 Table III 的 Puddle 合并与搅动选址对照
+
+四组仿真共用 v1.24 的 16×16 阵列、两组原料入口、两个 Output 分支和操作时长。固定模式将第一、第二组对应操作区的左上角预先设为 `(3,3)`、`(9,9)`。Puddle 原生 `Combine`、`Agitate` 分别执行 1 步和 4 步，操作区分别为 1×3 和 2×3。固定位置通过原有的 `offset` 接口传入，仿真驱动检查指定区域在阵列内且电极兼容。四组的 Detect 和 Output 均使用相同的调度规则。 [共用输入](benchmarks/table_iii_v1_24/scenario1.txt)
+
+| 选址模式 | 入场后到合并前 | 合并到搅动之间 | 搅动到检测之间 | Detect 开始 | 两次输出 | 总步数 |
+| --- | ---: | ---: | ---: | ---: | --- | ---: |
+| 全默认 | 29 步 | 2 步 | 3 步 | 第 41 步 | 第 64、76 步 | 76 |
+| 只固定合并 | 11 步 | 20 步 | 3 步 | 第 41 步 | 第 64、76 步 | 76 |
+| 只固定搅动 | 29 步 | 18 步 | 17 步 | 第 71 步 | 第 94、106 步 | 106 |
+| 两者都固定 | 11 步 | 2 步 | 17 步 | 第 37 步 | 第 60、72 步 | 72 |
+
+三列输运步数为相邻操作之间的控制步，包含移动与等待。入场在第 1 步，每次检测共 2 步。四组从两次检测都结束到最后一次输出均为 34 步。逐组数据还列出每滴实际移动及原地等待的步数，便于区分路程与排队。 [分段数据](benchmarks/table_iii_v1_26/stage_comparison.csv)
+
+两者都固定时，合并前比默认省 18 步，合并到搅动依然用 2 步，搅动到检测多用 14 步，净省 4 步。只固定搅动时，液滴先去左上角合并，再前往固定搅动点，随后回到检测区，前两段之后新增的 16 步和 14 步使总步数升到 106。这组对照说明，同一套输入上，相邻操作的位置要放在一起评估。此处比较的是两个指定位置的效果，Table III 的原始运行条件和其他组数仍待进一步对照。
+
+四种模式均完成两次输出，重跑时各自的原始轨迹完全一致。全默认与只固定合并的结果同 v1.24、v1.25 已有轨迹逐步一致。分析脚本检查操作时长、固定位置、阵列边界、单步位移、同一步液滴间距和输出移除。 [全默认](benchmarks/table_iii_v1_24/puddle_trace.json) · [只固定合并](benchmarks/table_iii_v1_25/puddle_near_inlets_trace.json) · [只固定搅动](benchmarks/table_iii_v1_26/puddle_fixed_agitate_trace.json) · [两者都固定](benchmarks/table_iii_v1_26/puddle_both_fixed_trace.json)
+
+### 复跑
+
+沿用 v1.24 的 Puddle 构建环境。在本版源码目录执行：
+
+```powershell
+./benchmarks/table_iii_v1_24/run_puddle_pilot.ps1 -PuddleCheckout C:/path/to/puddle -Trace default.json
+./benchmarks/table_iii_v1_24/run_puddle_pilot.ps1 -PuddleCheckout C:/path/to/puddle -Trace combine.json -Placement near-inlets
+./benchmarks/table_iii_v1_24/run_puddle_pilot.ps1 -PuddleCheckout C:/path/to/puddle -Trace agitate.json -Placement fixed-agitate
+./benchmarks/table_iii_v1_24/run_puddle_pilot.ps1 -PuddleCheckout C:/path/to/puddle -Trace both.json -Placement both-fixed
+python benchmarks/table_iii_v1_26/analyze_placement_matrix.py default.json combine.json agitate.json both.json stage_comparison.csv
+```
 
 ## 编译与运行
 

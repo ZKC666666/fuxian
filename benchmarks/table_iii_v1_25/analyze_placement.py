@@ -32,6 +32,7 @@ def audit_trace(trace):
     previous = {}
     for step, frame in enumerate(trace, 1):
         droplets = {item["id"]["id"]: item for item in frame["droplets"]}
+        require(len(droplets) == len(frame["droplets"]), f"step {step}: duplicate droplet id")
         points = {key: xy(item["location"]) for key, item in droplets.items()}
         footprints = []
         for key, (x, y) in points.items():
@@ -54,16 +55,26 @@ def audit_trace(trace):
         previous = points
         positions.append(points)
     require(positions[0] == dict(enumerate(SOURCES)), "unexpected input ports")
-    require(len(operations) == 12, "expected four inputs and two of every other operation")
+    expected = {f"input -> {key}": 1 for key in range(4)}
+    for name, duration in (
+        ("combine(0, 1)", 1), ("combine(2, 3)", 1), ("agitate(4)", 4), ("agitate(7)", 4),
+        ("detect(5) -> Output", 2), ("detect(8) -> Output", 2), ("output(6)", 1), ("output(9)", 1),
+    ):
+        expected[name] = duration
+    require(operations.keys() == expected.keys(), "unexpected input, mixing, detection, or output operation")
+    for name, duration in expected.items():
+        operation(operations, name, duration)
     return positions, operations
 
 
 def operation(operations, name, duration):
     events = operations[name]
     first = events[0][0]
+    module = events[0][1]
     require([step for step, _ in events] == list(range(first, first + duration)),
             f"{name} must run for {duration} consecutive steps")
-    return first, events[0][1]
+    require(all(placement == module for _, placement in events), f"{name} changed placement while running")
+    return first, module
 
 
 def summarize(trace, mode, offsets):

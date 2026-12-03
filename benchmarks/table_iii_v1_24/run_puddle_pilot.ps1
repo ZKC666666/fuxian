@@ -2,7 +2,7 @@ param(
     [Parameter(Mandatory)][string]$PuddleCheckout,
     [Parameter(Mandatory)][string]$Trace,
     [string]$Cargo = 'cargo',
-    [ValidateSet('default', 'near-inlets')][string]$Placement = 'default'
+    [ValidateSet('default', 'near-inlets', 'fixed-agitate', 'both-fixed')][string]$Placement = 'default'
 )
 
 $ErrorActionPreference = 'Stop'
@@ -21,7 +21,7 @@ $parent = (Get-Item -LiteralPath (Split-Path -Parent $checkout)).FullName
 $stage = New-Item -ItemType Directory -Path (Join-Path $parent ('puddle-core-run-' + [Guid]::NewGuid().ToString('N')))
 $fixture = Join-Path $PSScriptRoot 'scenario1.txt'
 $exampleArgs = @($fixture, $tracePath)
-if ($Placement -eq 'near-inlets') { $exampleArgs += 'near-inlets' }
+if ($Placement -ne 'default') { $exampleArgs += $Placement }
 Push-Location -LiteralPath $stage.FullName
 try {
     $examples = New-Item -ItemType Directory -Path (Join-Path $stage.FullName 'examples')

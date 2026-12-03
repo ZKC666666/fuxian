@@ -1,0 +1,9 @@
+placement,group,combine_xy,agitate_xy,before_combine_moves_a,before_combine_waits_a,before_combine_moves_b,before_combine_waits_b,combine_step,to_agitate_moves,to_agitate_waits,agitate_first_step,to_detect_moves,to_detect_waits,detect_first_step,to_output_moves,to_output_waits,output_step,total_steps
+default,1,2:0,3:0,7,22,11,18,31,2,0,34,3,0,41,11,22,76,76
+default,2,0:0,0:0,22,7,26,3,31,1,1,34,2,1,41,21,0,64,76
+near-inlets,1,3:3,3:0,5,6,9,2,13,4,16,34,3,0,41,11,22,76,76
+near-inlets,2,9:9,0:0,8,3,8,3,13,19,1,34,2,1,41,21,0,64,76
+fixed-agitate,1,2:0,3:3,7,22,11,18,31,3,15,50,4,13,71,11,22,106,106
+fixed-agitate,2,0:0,9:9,22,7,26,3,31,17,1,50,16,1,71,21,0,94,106
+both-fixed,1,3:3,3:3,5,6,9,2,13,1,1,16,4,13,37,11,22,72,72
+both-fixed,2,9:9,9:9,8,3,8,3,13,1,1,16,16,1,37,21,0,60,72
