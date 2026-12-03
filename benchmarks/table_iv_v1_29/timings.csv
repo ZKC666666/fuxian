@@ -1,0 +1,6 @@
+run,completed,execution_steps,output_droplets,mean_loop_ms
+1,true,110,9,0.0538
+2,true,110,9,0.0545
+3,true,110,9,0.0578
+4,true,110,9,0.0573
+5,true,110,9,0.0680

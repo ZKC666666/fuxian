@@ -15,9 +15,10 @@ struct ParallelCase {
     int chip_side;
     int modules_per_side;
     int groups;
+    int droplet_side = 1;
 
-    Point outputPort() const { return {chip_side - 1, 0}; }
-    Point wastePort() const { return {0, chip_side - 1}; }
+    Point outputPort() const { return {chip_side - droplet_side, 0}; }
+    Point wastePort() const { return {0, chip_side - droplet_side}; }
 };
 
 std::optional<ParallelCase> caseForGroups(int groups);

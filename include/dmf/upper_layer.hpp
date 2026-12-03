@@ -18,7 +18,7 @@ public:
                DropletPositions& positions,
                std::map<OperationType, Point> terminal_ports = {},
                std::map<std::string, Point> dispense_ports = {},
-               int minimum_separation = 2);
+               int minimum_separation = 2, int droplet_side = 1);
 
     std::vector<RoutingTask> placeReadyOperations();
     bool reportArrival(OperationInstanceId operation, DropletId droplet,
@@ -37,7 +37,8 @@ public:
     std::vector<VirtualModule> activeBlockages() const;
     std::vector<UpcomingBlockage> upcomingBlockages() const;
     Point positionOf(DropletId droplet) const;
-    int minimumSeparation() const { return minimum_separation_; }
+    int minimumSeparation() const { return geometry_.minimumSeparation(); }
+    int dropletSide() const { return geometry_.side(); }
 
 private:
     struct Placement {
@@ -54,13 +55,13 @@ private:
     std::map<OperationType, ModuleProfile> profiles_;
     std::map<OperationType, Point> terminal_ports_;
     std::map<std::string, Point> dispense_ports_;
-    int minimum_separation_;
+    DropletGeometry geometry_;
     DropletPositions& positions_;
     std::map<OperationInstanceId, Placement> placements_;
 
-    static std::vector<Point> targetsFor(OperationType type,
+    std::vector<Point> targetsFor(OperationType type,
                                          const VirtualModule& module,
-                                         std::size_t input_count);
+                                         std::size_t input_count) const;
     bool tryStart(Placement& placement, OperationInstanceId operation,
                   const std::set<int>& held_modules);
     bool portAvailable(Point port) const;

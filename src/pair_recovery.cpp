@@ -72,12 +72,10 @@ bool Router::recoverPair(const Occupancy& occupied, RouteDecisionTrace* trace) {
         auto& old = fixed.previous[index(start[i + 2])];
         if (old == droplets[i]) old = 0;
     }
-    const auto separated = [&](Point a, Point b) {
-        return std::max(std::abs(a.x - b.x), std::abs(a.y - b.y)) >= minimum_separation_;
-    };
     const auto safeMove = [&](Point a, Point b, const PairState& state) {
-        return separated(a, b) && separated(a, state[1]) && separated(b, state[0]) &&
-               separated(a, state[3]) && separated(b, state[2]);
+        return geometry_.separated(a, b) && geometry_.separated(a, state[1]) &&
+               geometry_.separated(b, state[0]) && geometry_.separated(a, state[3]) &&
+               geometry_.separated(b, state[2]);
     };
     const auto candidates = [&](Point point, int i) {
         const auto adjacent = neighbors(point);

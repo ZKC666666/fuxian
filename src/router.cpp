@@ -41,13 +41,15 @@ bool Router::DetourState::observeCycle(Point current) {
 }
 
 Router::Router(int width, int height, DropletPositions& positions,
-               int minimum_separation, CostFieldMode field_mode)
-    : width_(width), height_(height), minimum_separation_(minimum_separation),
+               int minimum_separation, CostFieldMode field_mode, int droplet_side)
+    : width_(width), height_(height), geometry_(droplet_side, minimum_separation),
       field_mode_(field_mode),
       positions_(positions), previous_positions_(positions) {
-    if (width <= 0 || height <= 0 || minimum_separation < 1) {
-        throw std::invalid_argument("invalid router dimensions or separation");
+    if (!squareFits({0, 0}, droplet_side, width, height)) {
+        throw std::invalid_argument("droplet footprint exceeds router dimensions");
     }
+    width_ -= droplet_side - 1;
+    height_ -= droplet_side - 1;
     blocked_.assign(static_cast<std::size_t>(width_) * height_, 0);
     upcoming_region_.assign(blocked_.size(), 0);
     field_snapshot_ = std::make_shared<CostFieldSnapshot>(
@@ -62,6 +64,14 @@ Router::Router(int width, int height, DropletPositions& positions,
 
 bool Router::contains(Point point) const {
     return point.x >= 0 && point.x < width_ && point.y >= 0 && point.y < height_;
+}
+
+Router::AnchorBounds Router::blockedAnchors(const VirtualModule& module) const {
+    // A square anchored upstream of the obstacle can still cover one of its cells.
+    const int overlap = dropletSide() - 1;
+    return {{std::max(0, module.top_left.x - overlap), std::max(0, module.top_left.y - overlap)},
+            {std::min(width_ - 1, module.top_left.x + (module.side - 1)),
+             std::min(height_ - 1, module.top_left.y + (module.side - 1))}};
 }
 
 int Router::index(Point point) const {
@@ -94,11 +104,13 @@ const char* Router::positionRejection(Point candidate, DropletId droplet,
                                       const Occupancy& occupied) const {
     if (!contains(candidate)) return "outside";
     if (blocked_[index(candidate)]) return "active_blockage";
-    const int radius = minimum_separation_ - 1;
+    const int radius = geometry_.anchorSeparation() - 1;
+    const int last_x = candidate.x + std::min(radius, width_ - 1 - candidate.x);
+    const int last_y = candidate.y + std::min(radius, height_ - 1 - candidate.y);
     for (int y = std::max(0, candidate.y - radius);
-         y <= std::min(height_ - 1, candidate.y + radius); ++y) {
+         y <= last_y; ++y) {
         for (int x = std::max(0, candidate.x - radius);
-             x <= std::min(width_ - 1, candidate.x + radius); ++x) {
+             x <= last_x; ++x) {
             const auto cell = index({x, y});
             if (occupied.current[cell] != 0 && occupied.current[cell] != droplet)
                 return "near_current";
@@ -118,8 +130,7 @@ bool Router::legal(Point candidate, DropletId droplet,
 
 bool Router::hasPreviousClearance(Point point) const {
     for (const auto& [droplet, previous] : previous_positions_) {
-        if (std::max(std::abs(point.x - previous.x), std::abs(point.y - previous.y))
-                < minimum_separation_ && positions_.count(droplet) != 0) {
+        if (!geometry_.separated(point, previous) && positions_.count(droplet) != 0) {
             return false;
         }
     }
@@ -323,8 +334,9 @@ const std::vector<int>& Router::futureComponents(const VirtualModule& module) {
     const auto found = future_components_.find(module.id);
     if (found != future_components_.end()) return found->second;
     auto blocked = blocked_;
-    for (int y = module.top_left.y; y < module.top_left.y + module.side; ++y) {
-        for (int x = module.top_left.x; x < module.top_left.x + module.side; ++x) {
+    const auto bounds = blockedAnchors(module);
+    for (int y = bounds.first.y; y <= bounds.last.y; ++y) {
+        for (int x = bounds.first.x; x <= bounds.last.x; ++x) {
             blocked[index({x, y})] = 1;
         }
     }
@@ -345,10 +357,7 @@ void Router::prepareUpcomingCrossings() {
             const auto& module = upcoming.module;
             if (task.module_id == module.id) continue;
             const auto position = positions_.at(droplet);
-            const bool inside = position.x >= module.top_left.x &&
-                                position.x < module.top_left.x + module.side &&
-                                position.y >= module.top_left.y &&
-                                position.y < module.top_left.y + module.side;
+            const bool inside = squaresOverlap(position, dropletSide(), module.top_left, module.side);
             const auto previous = previous_crossings.find(droplet);
             if (inside && (previous == previous_crossings.end() ||
                            previous->second != module.id)) continue;
@@ -506,9 +515,7 @@ void Router::setBlockages(const std::vector<VirtualModule>& modules) {
     if (!pending_.empty()) throw std::logic_error("movement feedback is still pending");
     std::vector<std::tuple<int, int, int, int>> signature;
     for (const auto& module : modules) {
-        if (module.side <= 0 || !contains(module.top_left) ||
-            !contains({module.top_left.x + module.side - 1,
-                       module.top_left.y + module.side - 1})) {
+        if (!squareFits(module.top_left, module.side, boardWidth(), boardHeight())) {
             throw std::invalid_argument("blockage is outside chip");
         }
         signature.emplace_back(module.id, module.top_left.x,
@@ -518,8 +525,9 @@ void Router::setBlockages(const std::vector<VirtualModule>& modules) {
     if (signature == blockage_signature_) return;
     std::vector<unsigned char> next(blocked_.size(), 0);
     for (const auto& module : modules) {
-        for (int y = module.top_left.y; y < module.top_left.y + module.side; ++y) {
-            for (int x = module.top_left.x; x < module.top_left.x + module.side; ++x) {
+        const auto bounds = blockedAnchors(module);
+        for (int y = bounds.first.y; y <= bounds.last.y; ++y) {
+            for (int x = bounds.first.x; x <= bounds.last.x; ++x) {
                 next[index({x, y})] = 1;
             }
         }
@@ -543,9 +551,8 @@ void Router::setUpcomingBlockages(const std::vector<UpcomingBlockage>& modules) 
     std::set<int> module_ids;
     for (const auto& upcoming : modules) {
         const auto& module = upcoming.module;
-        if (module.id <= 0 || module.side <= 0 || !contains(module.top_left) ||
-            !contains({module.top_left.x + module.side - 1,
-                       module.top_left.y + module.side - 1}) ||
+        if (module.id <= 0 ||
+            !squareFits(module.top_left, module.side, boardWidth(), boardHeight()) ||
             !module_ids.insert(module.id).second) {
             throw std::invalid_argument("invalid upcoming blockage");
         }
@@ -566,14 +573,14 @@ void Router::setUpcomingBlockages(const std::vector<UpcomingBlockage>& modules) 
     if (signature == upcoming_signature_) return;
     std::vector<int> next_region(blocked_.size(), 0);
     for (const auto& upcoming : modules) {
-        const auto& module = upcoming.module;
-        for (int y = module.top_left.y; y < module.top_left.y + module.side; ++y) {
-            for (int x = module.top_left.x; x < module.top_left.x + module.side; ++x) {
+        const auto bounds = blockedAnchors(upcoming.module);
+        for (int y = bounds.first.y; y <= bounds.last.y; ++y) {
+            for (int x = bounds.first.x; x <= bounds.last.x; ++x) {
                 const auto cell = index({x, y});
                 if (next_region[cell] != 0) {
                     throw std::invalid_argument("upcoming blockages overlap");
                 }
-                next_region[cell] = module.id;
+                next_region[cell] = upcoming.module.id;
             }
         }
     }
@@ -597,7 +604,7 @@ std::map<int, DropletId> Router::terminalLeaders() const {
         const bool y_edge = target.y == 0 || target.y == height_ - 1;
         // At a corner, two droplets cannot both occupy the port's exclusion zone
         // without violating separation. Reserve the approach along an open edge.
-        if (task.module_id != 0 || x_edge == y_edge || minimum_separation_ == 1) continue;
+        if (task.module_id != 0 || x_edge == y_edge || geometry_.anchorSeparation() == 1) continue;
         const auto point = positions_.at(droplet);
         const Rank rank{separationDistance(point, target),
                         std::abs(point.x - target.x) + std::abs(point.y - target.y), droplet};
@@ -684,7 +691,7 @@ std::vector<MoveCommand> Router::planStep(RouteDecisionTrace* trace) {
         const auto leader = terminal_leaders.find(index(target));
         const bool queued = !evacuating && tasks_.at(droplet).module_id == 0 &&
                             leader != terminal_leaders.end() && leader->second != droplet;
-        const int approach_radius = minimum_separation_;
+        const int approach_radius = geometry_.anchorSeparation();
         const int current_clearance = separationDistance(current, target);
         const bool clearing_approach = queued && current_clearance <= approach_radius;
         if (evacuating) {

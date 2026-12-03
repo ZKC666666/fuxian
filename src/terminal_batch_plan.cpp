@@ -17,7 +17,8 @@ TerminalBatchPlan Router::planTerminalBatch(const std::vector<RoutingTask>& task
     }
 
     auto positions = positions_;
-    Router preview(width_, height_, positions, minimum_separation_, CostFieldMode::WaitForLatest);
+    Router preview(boardWidth(), boardHeight(), positions, minimumSeparation(),
+                   CostFieldMode::WaitForLatest, dropletSide());
     preview.previous_positions_ = previous_positions_;
     std::vector<VirtualModule> fixed_blockages;
     for (const auto& [id, x, y, side] : blockage_signature_) {

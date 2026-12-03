@@ -26,8 +26,9 @@ ExecutionLoop::ExecutionLoop(DynamicDag& dag, UpperLayer& upper, Router& router,
     if (!completion_feedback_provider_) {
         throw std::invalid_argument("completion feedback provider is empty");
     }
-    if (upper_.minimumSeparation() != router_.minimumSeparation()) {
-        throw std::invalid_argument("upper layer and router separation must match");
+    if (upper_.minimumSeparation() != router_.minimumSeparation() ||
+        upper_.dropletSide() != router_.dropletSide()) {
+        throw std::invalid_argument("upper layer and router droplet geometry must match");
     }
     if (branch_mode_ == BranchActivationMode::StaticBatch && movement_provider_) {
         throw std::invalid_argument("static terminal batches require ideal movement feedback");

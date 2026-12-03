@@ -32,7 +32,7 @@ struct ExperimentSummary {
 // Collects one trial after each completed control step; rejects invalid state.
 class ExperimentMetrics {
 public:
-    ExperimentMetrics(int width, int height, int minimum_separation);
+    ExperimentMetrics(int width, int height, int minimum_separation, int droplet_side = 1);
     void observe(const StepReport& report, const DropletPositions& positions,
                  long long loop_microseconds);
     const ExperimentSummary& summary() const { return summary_; }
@@ -40,7 +40,7 @@ public:
 private:
     int width_;
     int height_;
-    int minimum_separation_;
+    DropletGeometry geometry_;
     ExperimentSummary summary_;
 };
 

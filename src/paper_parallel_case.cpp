@@ -49,6 +49,9 @@ Protocol makeProtocol(const ParallelCase& config) {
 
 std::map<std::string, Point> sourcePorts(const ParallelCase& config) {
     std::map<std::string, Point> ports;
+    const auto scaled = [&](Point port) {
+        return Point{port.x * config.droplet_side, port.y * config.droplet_side};
+    };
     const std::array<std::pair<Point, Point>, group_count> pairs{{
         {{0, 3}, {0, 5}}, {{0, 9}, {0, 11}}, {{0, 15}, {0, 17}},
         {{29, 3}, {29, 5}}, {{29, 9}, {29, 11}}, {{29, 15}, {29, 17}},
@@ -56,13 +59,13 @@ std::map<std::string, Point> sourcePorts(const ParallelCase& config) {
     }};
     if (config.groups == group_count) {
         for (int group = 0; group < config.groups; ++group) {
-            ports.emplace(sourceName(group, 'a'), pairs[group].first);
-            ports.emplace(sourceName(group, 'b'), pairs[group].second);
+            ports.emplace(sourceName(group, 'a'), scaled(pairs[group].first));
+            ports.emplace(sourceName(group, 'b'), scaled(pairs[group].second));
         }
         return ports;
     }
 
-    const int edge = config.chip_side - 1;
+    const int edge = config.chip_side / config.droplet_side - 1;
     // Spread groups along the four boundaries, aligned with module centers.
     for (int group = 0; group < config.groups; ++group) {
         const int boundary = group % 4;
@@ -76,8 +79,8 @@ std::map<std::string, Point> sourcePorts(const ParallelCase& config) {
             {{center - 1, 0}, {center + 1, 0}},
             {{center - 1, edge}, {center + 1, edge}}
         }};
-        ports.emplace(sourceName(group, 'a'), boundary_pairs[boundary].first);
-        ports.emplace(sourceName(group, 'b'), boundary_pairs[boundary].second);
+        ports.emplace(sourceName(group, 'a'), scaled(boundary_pairs[boundary].first));
+        ports.emplace(sourceName(group, 'b'), scaled(boundary_pairs[boundary].second));
     }
     return ports;
 }

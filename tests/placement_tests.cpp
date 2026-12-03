@@ -215,6 +215,36 @@ void operationDurationMustBePositive() {
         "zero operation duration was accepted");
 }
 
+void largeDropletModuleTracksOverlapAndInputSpacing() {
+    dmf::DynamicDag dag(mixThenDetect());
+    const auto start = dag.activateStart({1, 2});
+    const auto mix = dag.operationFor(start, "mix");
+    dmf::DropletPositions positions{{1, {0, 6}}, {2, {0, 10}}, {99, {5, 11}}};
+    const dmf::VirtualChip chip(1, 1, 6);
+    const std::map<dmf::OperationType, dmf::ModuleProfile> profiles{
+        {dmf::OperationType::Mix, {6, 6}}
+    };
+    rejects<std::invalid_argument>([&] {
+        dmf::UpperLayer upper(dag, chip, profiles, positions,
+                              {{dmf::OperationType::Output, {17, 0}}}, {}, 2, 2);
+    }, "upper layer accepted an Output footprint extending past the board");
+    dmf::UpperLayer upper(dag, chip, profiles, positions,
+                          {{dmf::OperationType::Output, {16, 0}}}, {}, 2, 2);
+    const auto tasks = upper.placeReadyOperations();
+    check(tasks.size() == 2 && tasks[0].target == dmf::Point{6, 8} &&
+              tasks[1].target == dmf::Point{9, 8},
+          "large Mix inputs did not fit with a free electrode between them");
+    positions[1] = tasks[0].target;
+    positions[2] = tasks[1].target;
+    check(!upper.reportArrival(mix, 1) && !upper.reportArrival(mix, 2),
+          "operation started while a droplet footprint overlapped its corner");
+    positions[99] = {4, 11};
+    check(upper.tryStartPlacedOperations() == std::vector<dmf::OperationInstanceId>{mix},
+          "cleared large-droplet module did not start");
+    upper.finishOperation(mix, {3});
+    check(positions.at(3) == dmf::Point{8, 8}, "Mix output footprint was not centered");
+}
+
 }  // namespace
 
 int main() {
@@ -227,6 +257,7 @@ int main() {
         nearestTieUsesStableOrder();
         occupiedLocationDelaysOperationStart();
         operationDurationMustBePositive();
+        largeDropletModuleTracksOverlapAndInputSpacing();
         std::cout << "placement tests: passed\n";
     } catch (const std::exception& error) {
         std::cerr << "placement tests: " << error.what() << '\n';

@@ -1,7 +1,6 @@
 #include "dmf/experiment_metrics.hpp"
 
 #include <algorithm>
-#include <cstdlib>
 #include <iterator>
 #include <stdexcept>
 
@@ -11,9 +10,9 @@ double ExperimentSummary::routingThroughput() const {
     return steps == 0 ? 0.0 : static_cast<double>(route_arrivals) / steps;
 }
 
-ExperimentMetrics::ExperimentMetrics(int width, int height, int minimum_separation)
-    : width_(width), height_(height), minimum_separation_(minimum_separation) {
-    if (width < 1 || height < 1 || minimum_separation < 1) {
+ExperimentMetrics::ExperimentMetrics(int width, int height, int minimum_separation, int droplet_side)
+    : width_(width), height_(height), geometry_(droplet_side, minimum_separation) {
+    if (!squareFits({0, 0}, droplet_side, width, height)) {
         throw std::invalid_argument("invalid experiment geometry");
     }
 }
@@ -27,16 +26,14 @@ void ExperimentMetrics::observe(const StepReport& report,
     }
     for (auto it = positions.begin(); it != positions.end(); ++it) {
         const auto p = it->second;
-        if (p.x < 0 || p.y < 0 || p.x >= width_ || p.y >= height_) {
+        if (!squareFits(p, geometry_.side(), width_, height_)) {
             throw std::logic_error("droplet outside chip");
         }
     }
     for (auto it = positions.begin(); it != positions.end(); ++it) {
         const auto p = it->second;
         for (auto other = std::next(it); other != positions.end(); ++other) {
-            const auto dx = std::abs(static_cast<long long>(p.x) - other->second.x);
-            const auto dy = std::abs(static_cast<long long>(p.y) - other->second.y);
-            if (std::max(dx, dy) < minimum_separation_) {
+            if (!geometry_.separated(p, other->second)) {
                 throw std::logic_error("droplet separation violated");
             }
         }

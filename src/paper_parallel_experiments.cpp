@@ -263,21 +263,22 @@ TrialResult runTrial(const ParallelCase& config, const std::vector<std::string>&
         throw std::logic_error("wrong number of generated operations");
     }
     dmf::DropletPositions positions;
-    dmf::VirtualChip chip(config.modules_per_side, config.modules_per_side, 3,
+    const int module_side = 3 * config.droplet_side;
+    dmf::VirtualChip chip(config.modules_per_side, config.modules_per_side, module_side,
                          config.chip_side, config.chip_side);
     const TrialSettings defaults{config.outputPort()};
     const auto& settings = override_settings ? *override_settings : defaults;
     dmf::UpperLayer upper(
         dag, chip,
-        {{dmf::OperationType::Dispense, {1, 1, 1}},
-         {dmf::OperationType::Mix, {3, 3, settings.mix_cycles}},
-         {dmf::OperationType::Detect, {3, 3, settings.detect_cycles}}},
+        {{dmf::OperationType::Dispense, {config.droplet_side, config.droplet_side, 1}},
+         {dmf::OperationType::Mix, {module_side, module_side, settings.mix_cycles}},
+         {dmf::OperationType::Detect, {module_side, module_side, settings.detect_cycles}}},
         positions,
         {{dmf::OperationType::Output, settings.output_port},
          {dmf::OperationType::Waste, settings.waste_port.value_or(config.wastePort())}},
-        settings.inlets ? *settings.inlets : sourcePorts(config));
+        settings.inlets ? *settings.inlets : sourcePorts(config), 2, config.droplet_side);
     dmf::Router router(chip.width(), chip.height(), positions, upper.minimumSeparation(),
-                       field_mode);
+                       field_mode, upper.dropletSide());
     const auto feedback = whole_batch ? dmf::paper::planningFeedbackFor(config.groups)
                                       : feedbackFor(outcomes);
     auto branch_mode = dmf::BranchActivationMode::Immediate;
@@ -292,7 +293,7 @@ TrialResult runTrial(const ParallelCase& config, const std::vector<std::string>&
                                            : found->second;
         }, {}, {}, branch_mode);
     dmf::ExperimentMetrics metrics(chip.width(), chip.height(),
-                                   router.minimumSeparation());
+                                   router.minimumSeparation(), router.dropletSide());
     std::map<dmf::DropletId, dmf::Point> active_targets;
     int activated_outputs = 0;
     int activated_waste = 0;
@@ -476,6 +477,18 @@ void checkGroupTimeline(const TrialResult& trial, const std::string& pattern) {
     }
 }
 
+void writeGroupTrace(std::ostream& trace, const TrialResult& trial) {
+    for (std::size_t i = 0; i < trial.groups.size(); ++i) {
+        const auto& group = trial.groups[i];
+        const auto terminal = group.terminal == 'O' ? "output" : "waste";
+        trace << "group " << i + 1 << " mix=" << group.mix_started << ".." << group.mix_completed
+              << " detect=" << group.detect_started << ".." << group.detect_completed
+              << ' ' << terminal << "_dispatch=" << group.terminal_dispatched
+              << ' ' << terminal << "_arrival=" << group.terminal_arrived << '\n';
+    }
+    trace << "complete steps=" << trial.metrics.steps << '\n';
+}
+
 int runTableIiiPilot(const char* input_path, const char* trace_path) {
     const auto pilot = readTableIiiPilot(input_path);
     std::error_code path_error;
@@ -495,18 +508,45 @@ int runTableIiiPilot(const char* input_path, const char* trace_path) {
         throw std::runtime_error("step_limit after_step=" + std::to_string(trial.metrics.steps) + ": " + trial.timeout);
     }
     checkGroupTimeline(trial, pilot.pattern);
-    for (std::size_t i = 0; i < trial.groups.size(); ++i) {
-        const auto& group = trial.groups[i];
-        const auto terminal = group.terminal == 'O' ? "output" : "waste";
-        trace << "group " << i + 1 << " mix=" << group.mix_started << ".." << group.mix_completed
-              << " detect=" << group.detect_started << ".." << group.detect_completed
-              << ' ' << terminal << "_dispatch=" << group.terminal_dispatched
-              << ' ' << terminal << "_arrival=" << group.terminal_arrived << '\n';
-    }
-    trace << "complete steps=" << trial.metrics.steps << '\n';
+    writeGroupTrace(trace, trial);
     trace.close();
     if (!trace) throw std::runtime_error("cannot write Table III trace");
     std::cout << "Table III C++ pilot complete, steps=" << trial.metrics.steps << '\n';
+    return 0;
+}
+
+int runTableIvPilot(const char* trace_path) {
+    constexpr ParallelCase config{60, 4, group_count, 2};
+    const TrialSettings settings{config.outputPort()};
+    std::ofstream trace;
+    if (trace_path) {
+        trace.open(trace_path);
+        if (!trace) throw std::runtime_error("cannot create Table IV trace");
+        trace << "board=" << config.chip_side << " droplet_side=" << config.droplet_side
+              << " clearance=1 output=(" << settings.output_port.x << ',' << settings.output_port.y
+              << ") mix_cycles=" << settings.mix_cycles << " detect_cycles=" << settings.detect_cycles << '\n';
+    }
+    const auto trial = runTrial(config, std::vector<std::string>(config.groups, "output"),
+                                TrialMode::Immediate, dmf::CostFieldMode::WaitForLatest,
+                                trace_path ? &trace : nullptr, &settings, true);
+    if (!trial.failure.empty() || !trial.timeout.empty()) {
+        throw std::runtime_error("after_step=" + std::to_string(trial.metrics.steps) + ": " +
+                                 (trial.failure.empty() ? trial.timeout : trial.failure));
+    }
+    checkGroupTimeline(trial, std::string(config.groups, 'O'));
+    if (trace_path) {
+        writeGroupTrace(trace, trial);
+        trace.close();
+        if (!trace) throw std::runtime_error("cannot write Table IV trace");
+    }
+    std::cout << "Table IV pilot complete, steps=" << trial.metrics.steps
+              << ", outputs=" << trial.milestones.output_arrivals;
+    if (!trace_path) {
+        const auto mean_ms = static_cast<double>(trial.metrics.loop_microseconds) /
+                             (1000.0 * trial.metrics.steps);
+        std::cout << ", mean_loop_ms=" << std::fixed << std::setprecision(4) << mean_ms;
+    }
+    std::cout << '\n';
     return 0;
 }
 
@@ -830,6 +870,18 @@ int checkSeed1601() {
 }  // namespace
 
 int main(int argc, char** argv) {
+    if (argc >= 2 && std::string_view(argv[1]) == "--table-iv-pilot") {
+        if (argc > 3) {
+            std::cerr << "usage: dmf_paper_parallel_experiments --table-iv-pilot [TRACE]\n";
+            return 2;
+        }
+        try {
+            return runTableIvPilot(argc == 3 ? argv[2] : nullptr);
+        } catch (const std::exception& error) {
+            std::cerr << "Table IV: " << error.what() << '\n';
+            return 1;
+        }
+    }
     if (argc >= 2 && std::string_view(argv[1]) == "--table-iii-pilot") {
         if (argc != 4) {
             std::cerr << "usage: dmf_paper_parallel_experiments --table-iii-pilot INPUT TRACE\n";

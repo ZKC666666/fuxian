@@ -1,7 +1,6 @@
 #include "dmf/upper_layer.hpp"
 
 #include <algorithm>
-#include <cstdlib>
 #include <stdexcept>
 #include <utility>
 
@@ -12,42 +11,48 @@ UpperLayer::UpperLayer(DynamicDag& dag, VirtualChip chip,
                        DropletPositions& positions,
                        std::map<OperationType, Point> terminal_ports,
                        std::map<std::string, Point> dispense_ports,
-                       int minimum_separation)
+                       int minimum_separation, int droplet_side)
     : dag_(dag), chip_(std::move(chip)), profiles_(std::move(profiles)),
       terminal_ports_(std::move(terminal_ports)),
       dispense_ports_(std::move(dispense_ports)),
-      minimum_separation_(minimum_separation), positions_(positions) {
-    if (minimum_separation_ < 1) {
-        throw std::invalid_argument("invalid fluidic separation");
+      geometry_(droplet_side, minimum_separation), positions_(positions) {
+    if (droplet_side > chip_.moduleSide()) {
+        throw std::invalid_argument("droplet footprint exceeds module size");
     }
+    const long long pair_width = static_cast<long long>(droplet_side) +
+                                 std::max(2, geometry_.anchorSeparation());
     for (const auto& [type, profile] : profiles_) {
         const bool module_profile =
             (type == OperationType::Mix || type == OperationType::Detect ||
              type == OperationType::Split) &&
-            profile.width > 0 && profile.height > 0 &&
+            profile.width >= droplet_side && profile.height >= droplet_side &&
             profile.width <= chip_.moduleSide() &&
             profile.height <= chip_.moduleSide() &&
-            (type != OperationType::Mix || profile.width >= 3) &&
+            (type != OperationType::Mix || profile.width >= pair_width) &&
             (type != OperationType::Split ||
-             (profile.width == 3 && profile.height == 1));
+             (droplet_side == 1 && minimum_separation <= 2 &&
+              profile.width == 3 && profile.height == 1));
         const bool dispense_profile = type == OperationType::Dispense &&
-                                      profile.width == 1 && profile.height == 1;
+                                      profile.width == droplet_side &&
+                                      profile.height == droplet_side;
         if (profile.duration_cycles <= 0 ||
-            (!module_profile && !dispense_profile) ||
-            (type == OperationType::Split && minimum_separation_ > 2)) {
+            (!module_profile && !dispense_profile)) {
             throw std::invalid_argument("unsupported module profile");
         }
     }
     for (const auto& [droplet, position] : positions_) {
-        if (droplet <= 0 || !chip_.contains(position)) {
+        if (droplet <= 0 || !chip_.contains(position, droplet_side)) {
             throw std::invalid_argument("invalid initial droplet position");
         }
     }
+    const auto edge_port = [&](Point port) {
+        return chip_.contains(port, droplet_side) &&
+               (port.x == 0 || port.x == chip_.width() - droplet_side ||
+                port.y == 0 || port.y == chip_.height() - droplet_side);
+    };
     for (const auto& [type, port] : terminal_ports_) {
         if ((type != OperationType::Output && type != OperationType::Waste) ||
-            !chip_.contains(port) ||
-            (port.x != 0 && port.x != chip_.width() - 1 &&
-             port.y != 0 && port.y != chip_.height() - 1)) {
+            !edge_port(port)) {
             throw std::invalid_argument("invalid terminal port");
         }
     }
@@ -57,20 +62,22 @@ UpperLayer::UpperLayer(DynamicDag& dag, VirtualChip chip,
         throw std::invalid_argument("output and waste ports must differ");
     }
     for (const auto& [name, port] : dispense_ports_) {
-        if (name.empty() || !chip_.contains(port) ||
-            (port.x != 0 && port.x != chip_.width() - 1 &&
-             port.y != 0 && port.y != chip_.height() - 1)) {
+        if (name.empty() || !edge_port(port)) {
             throw std::invalid_argument("invalid dispense port");
         }
     }
 }
 
 std::vector<Point> UpperLayer::targetsFor(OperationType type,
-                                           const VirtualModule& module,
-                                           std::size_t input_count) {
-    const auto center = module.center();
+                                          const VirtualModule& module,
+                                          std::size_t input_count) const {
+    const int span = module.side - dropletSide();
+    const auto center = module.center(dropletSide());
     if ((type == OperationType::Mix || type == OperationType::Detect) && input_count == 2) {
-        return {{center.x - 1, center.y}, {center.x + 1, center.y}};
+        const int spacing = std::max(2, geometry_.anchorSeparation());
+        if (spacing > span) throw std::invalid_argument("module cannot fit both inputs safely");
+        const int left = module.top_left.x + (span - spacing) / 2;
+        return {{left, center.y}, {left + spacing, center.y}};
     }
     if ((type == OperationType::Detect || type == OperationType::Split) &&
         input_count == 1) return {center};
@@ -129,7 +136,7 @@ std::vector<RoutingTask> UpperLayer::placeReadyOperations() {
                 }
             }
         }
-        const auto module = chip_.nearestFree(positions, profile->second, occupied);
+        const auto module = chip_.nearestFree(positions, profile->second, occupied, dropletSide());
         if (!module) continue;
         const auto targets = targetsFor(profile->first, *module, inputs->size());
 
@@ -170,10 +177,7 @@ bool UpperLayer::tryStart(Placement& placement, OperationInstanceId operation,
         if (held_modules.count(module.id) != 0) return false;
         for (const auto& [droplet, position] : positions_) {
             if (placement.targets.count(droplet) != 0) continue;
-            if (position.x >= module.top_left.x &&
-                position.x < module.top_left.x + module.side &&
-                position.y >= module.top_left.y &&
-                position.y < module.top_left.y + module.side) {
+            if (squaresOverlap(position, dropletSide(), module.top_left, module.side)) {
                 return false;
             }
         }
@@ -186,15 +190,13 @@ bool UpperLayer::tryStart(Placement& placement, OperationInstanceId operation,
 bool UpperLayer::portAvailable(Point port) const {
     for (const auto& [droplet, position] : positions_) {
         (void)droplet;
-        if (std::max(std::abs(port.x - position.x),
-                     std::abs(port.y - position.y)) < minimum_separation_) return false;
+        if (!geometry_.separated(port, position)) return false;
     }
     for (const auto& [operation, placement] : placements_) {
         (void)operation;
         if (!placement.dispense_port) continue;
         const auto other = *placement.dispense_port;
-        if (std::max(std::abs(port.x - other.x),
-                     std::abs(port.y - other.y)) < minimum_separation_) return false;
+        if (!geometry_.separated(port, other)) return false;
     }
     return true;
 }
@@ -203,7 +205,7 @@ std::vector<Point> UpperLayer::outputPositions(
     OperationInstanceId operation, const Placement& placement) const {
     switch (dag_.operationType(operation)) {
         case OperationType::Dispense: return {*placement.dispense_port};
-        case OperationType::Mix: return {placement.module->center()};
+        case OperationType::Mix: return {placement.module->center(dropletSide())};
         case OperationType::Detect:
             return targetsFor(OperationType::Detect, *placement.module, placement.inputs.size());
         case OperationType::Split: {
@@ -219,18 +221,14 @@ std::vector<Point> UpperLayer::outputPositions(
 bool UpperLayer::outputSpaceFree(const Placement& placement,
                                   const std::vector<Point>& outputs) const {
     for (std::size_t index = 0; index < outputs.size(); ++index) {
-        if (!chip_.contains(outputs[index])) return false;
+        if (!chip_.contains(outputs[index], dropletSide())) return false;
         for (std::size_t other = 0; other < index; ++other) {
-            const auto distance = std::max(std::abs(outputs[index].x - outputs[other].x),
-                                           std::abs(outputs[index].y - outputs[other].y));
-            if (distance < minimum_separation_) return false;
+            if (!geometry_.separated(outputs[index], outputs[other])) return false;
         }
         for (const auto& [droplet, position] : positions_) {
             if (std::find(placement.inputs.begin(), placement.inputs.end(), droplet) !=
                 placement.inputs.end()) continue;
-            const auto distance = std::max(std::abs(outputs[index].x - position.x),
-                                           std::abs(outputs[index].y - position.y));
-            if (distance < minimum_separation_) return false;
+            if (!geometry_.separated(outputs[index], position)) return false;
         }
     }
     return true;
@@ -306,7 +304,7 @@ std::vector<VirtualModule> UpperLayer::activeBlockages() const {
         (void)operation;
         if (placement.running && placement.module) blockages.push_back(*placement.module);
         if (placement.running && placement.dispense_port) {
-            blockages.push_back({-operation, *placement.dispense_port, 1});
+            blockages.push_back({-operation, *placement.dispense_port, dropletSide()});
         }
     }
     return blockages;

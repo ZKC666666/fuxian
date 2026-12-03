@@ -1,0 +1,128 @@
+"""独立逐格复核 Table IV 的 2×2、9 组全 Output 案例。"""
+
+from itertools import combinations
+from pathlib import Path
+import re
+import sys
+
+
+BOARD = 60
+SIDE = 2
+GROUPS = 9
+OUTPUT = (58, 0)
+INLETS = (
+    (0, 6), (0, 10), (0, 18), (0, 22), (0, 30), (0, 34),
+    (58, 6), (58, 10), (58, 18), (58, 22), (58, 30), (58, 34),
+    (18, 0), (22, 0), (30, 0), (34, 0), (18, 58), (22, 58),
+)
+
+
+def require(condition, message):
+    if not condition:
+        raise ValueError(message)
+
+
+def electrodes(anchor, side=SIDE):
+    x, y = anchor
+    cells = {(a, b) for a in range(x, x + side) for b in range(y, y + side)}
+    require(all(0 <= a < BOARD and 0 <= b < BOARD for a, b in cells),
+            f"footprint outside array: {anchor}, side={side}")
+    return cells
+
+
+def separated(first, second):
+    return all(max(abs(x - a), abs(y - b)) > 1 for x, y in first for a, b in second)
+
+
+def read_trace(path):
+    text = path.read_text(encoding="utf-8")
+    require(text.splitlines()[0] ==
+            "board=60 droplet_side=2 clearance=1 output=(58,0) mix_cycles=3 detect_cycles=2",
+            "unexpected pilot settings")
+    positions, active = [{}], [{}]
+    for line in text.splitlines():
+        if not line.startswith("step="):
+            continue
+        stage, rest = line.split(" positions_end:")
+        require(stage.startswith(f"step={len(positions)} "), "nonconsecutive step")
+        droplets, modules, _ = rest.split(" | ")
+        anchors = re.findall(r"d(\d+)@\((\d+),(\d+)\)", droplets)
+        frame = {int(key): (int(x), int(y)) for key, x, y in anchors}
+        require(len(frame) == len(anchors), "duplicate droplet in frame")
+        positions.append(frame)
+        entries = re.findall(r"(-?\d+)@\((\d+),(\d+)\):(\d+)", modules)
+        active.append({int(key): electrodes((int(x), int(y)), int(side))
+                       for key, x, y, side in entries})
+    intervals = re.findall(
+        r"^group (\d+) mix=(\d+)\.\.(\d+) detect=(\d+)\.\.(\d+) "
+        r"output_dispatch=(\d+) output_arrival=(\d+)$", text, re.M)
+    require(len(intervals) == GROUPS and f"complete steps={len(positions) - 1}" in text,
+            "trace does not report completion for all groups")
+    return positions, active, [tuple(map(int, row)) for row in intervals]
+
+
+def audit_groups(frames, intervals):
+    owners = [{} for _ in frames]
+    for group, (key, mix_start, mix_end, detect_start, detect_end, dispatch, arrival) in enumerate(intervals):
+        require(key == group + 1 and 0 < mix_start < mix_end < detect_start < detect_end < dispatch <= arrival
+                and arrival + 1 < len(frames), "bad group operation order")
+        require(mix_end - mix_start == 3 and detect_end - detect_start == 2, "wrong operation duration")
+        a, b = 2 * group + 1, 2 * group + 2
+        mixed, detected = 2 * GROUPS + key, 3 * GROUPS + key
+        for step in range(mix_start, mix_end):
+            owners[step][a] = owners[step][b] = key
+        for step in range(detect_start, detect_end):
+            owners[step][mixed] = key
+        require(all(frames[2][liquid] == INLETS[liquid - 1] for liquid in (a, b)),
+                "wrong dispense anchor")
+        require(a in frames[mix_end - 1] and b in frames[mix_end - 1]
+                and a not in frames[mix_end] and b not in frames[mix_end]
+                and mixed in frames[mix_end], "missing Mix result or consumed inputs")
+        require(frames[detect_end - 1][mixed] == frames[detect_end][detected]
+                and mixed not in frames[detect_end], "Detect changed the footprint position")
+        require(frames[arrival][detected] == OUTPUT and detected not in frames[arrival + 1],
+                "droplet was not removed from the Output footprint")
+    require(not frames[-1] and max(row[-1] for row in intervals) + 1 == len(frames) - 1,
+            "leftover droplets or wrong completion step")
+    return owners
+
+
+def audit_movement(frames, blockages, owners):
+    earlier, previous = {}, {}
+    for step, (positions, active, owner) in enumerate(zip(frames, blockages, owners)):
+        current = {key: electrodes(anchor) for key, anchor in positions.items()}
+        for first, second in combinations(current.values(), 2):
+            require(separated(first, second), f"insufficient droplet clearance at step {step}")
+        expected_members = {frozenset(key for key in owner if owner[key] == group)
+                            for group in owner.values()}
+        actual_members = []
+        for module, region in active.items():
+            members = [key for key, cells in current.items() if cells & region]
+            require(all(current[key] <= region for key in members),
+                    f"partial droplet footprint inside a running module at step {step}")
+            if module > 0:
+                actual_members.append(frozenset(members))
+            else:
+                require(not members, f"covered inlet at step {step}")
+        require(len(actual_members) == len(expected_members) and set(actual_members) == expected_members,
+                    f"unrelated droplet in active module at step {step}")
+        for key, cells in current.items():
+            if key not in previous or cells == previous[key]:
+                continue
+            x, y = frames[step - 1][key]
+            a, b = positions[key]
+            require(abs(x - a) + abs(y - b) == 1, f"droplet {key} jumped at step {step}")
+            require(all(not cells & region for region in blockages[step - 1].values()),
+                    f"droplet {key} crossed a blockage at step {step}")
+            for snapshot in (previous, earlier):
+                require(all(separated(cells, other) for other_key, other in snapshot.items()
+                            if other_key != key and other_key in previous),
+                        f"droplet {key} crossed another droplet's prior footprint at step {step}")
+        earlier, previous = previous, current
+
+
+if __name__ == "__main__":
+    trace = Path(sys.argv[1]) if len(sys.argv) > 1 else Path(__file__).with_name("scenario1_trace.txt")
+    frames, active, intervals = read_trace(trace)
+    audit_movement(frames, active, audit_groups(frames, intervals))
+    print(f"Audited {len(frames) - 1} steps, {len(intervals)} completed outputs, {trace}")

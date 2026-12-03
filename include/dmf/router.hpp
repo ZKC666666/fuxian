@@ -61,7 +61,8 @@ class Router {
 public:
     Router(int width, int height, DropletPositions& positions,
            int minimum_separation = 2,
-           CostFieldMode field_mode = CostFieldMode::Asynchronous);
+           CostFieldMode field_mode = CostFieldMode::Asynchronous,
+           int droplet_side = 1);
 
     std::vector<RouteArrival> addTasks(const std::vector<RoutingTask>& tasks);
     void setBlockages(const std::vector<VirtualModule>& modules);
@@ -76,7 +77,8 @@ public:
     void waitForCostFieldUpdates();  // Explicit barrier for reproducible experiments.
 
     bool hasTasks() const;
-    int minimumSeparation() const { return minimum_separation_; }
+    int minimumSeparation() const { return geometry_.minimumSeparation(); }
+    int dropletSide() const { return geometry_.side(); }
     int costFieldBuilds() const { return field_builds_; }
     int asyncFieldSwaps() const { return async_field_swaps_; }
     int staleFieldDecisions() const { return stale_field_decisions_; }
@@ -116,9 +118,13 @@ private:
         bool observeCycle(Point current);
     };
 
-    int width_;
+    struct AnchorBounds {
+        Point first;
+        Point last;
+    };
+    int width_;  // Grid of valid top-left anchors, trimmed at the right and bottom.
     int height_;
-    int minimum_separation_;
+    DropletGeometry geometry_;
     CostFieldMode field_mode_;
     DropletPositions& positions_;
     DropletPositions previous_positions_;
@@ -160,6 +166,9 @@ private:
     int synchronous_field_refreshes_ = 0;
 
     bool contains(Point point) const;
+    int boardWidth() const { return width_ + (dropletSide() - 1); }
+    int boardHeight() const { return height_ + (dropletSide() - 1); }
+    AnchorBounds blockedAnchors(const VirtualModule& module) const;
     int index(Point point) const;
     std::array<Point, 4> neighbors(Point point) const;
     Occupancy occupancy() const;

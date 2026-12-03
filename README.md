@@ -2,7 +2,7 @@
 
 本工程依据论文 [A Two-Layer Decoupled Synthesis Framework for Uncertain Biochemical Protocols on Active-Matrix Digital Microfluidic Platforms](https://doi.org/10.1109/TCAD.2026.3721419) 逐步复现。论文给出了框架和伪代码，没有公开完整实现与实验生成程序。工程使用 C++17，文档使用中文。
 
-本源码为 **v1.28 Table III 变长流程对照**。每个正式版本都用 Git 标签保存，桌面的 `PROJECT/versions/版本号` 可独立用 Visual Studio 打开。此前的探索原型保存在 Git 标签 `v0.0-prototype`。
+本源码为 **v1.29 Table IV 大液滴最小试验**。每个正式版本都用 Git 标签保存，桌面的 `PROJECT/versions/版本号` 可独立用 Visual Studio 打开。此前的探索原型保存在 Git 标签 `v0.0-prototype`。
 
 ## 先理解两个图
 
@@ -973,6 +973,36 @@ python -B benchmarks/table_iii_v1_28/check_traces.py
 ```
 
 核对脚本从已保存的六套输入、轨迹和日志重建 `summary.csv`，检查液滴间距、移动步长、废弃位置、补液和最终混合的先后顺序。C++ 的 39 项自动测试全部通过，原 Table II 的 240 次试验也全部完成。
+
+## v1.29 Table IV 大液滴最小试验
+
+本版完成 Table IV 第一行的场景 1。在 `60×60` 阵列上，每滴占 `2×2` 个电极，9 组都依次完成两次供液、混合、检测和 Output。第 9 组的产物最后到达输出口，在第 109 步到达、第 110 步移出，阵列清空。
+
+| 指标 | 本次仿真 | 论文 Table IV |
+| --- | ---: | ---: |
+| 总执行步数 | 110 | 228.00（场景 1 平均值） |
+| 每步控制循环平均耗时 | 0.0583 ms | 2.95 ms（DecT） |
+| 完成输出 | 9 / 9 | — |
+
+同一套输入独立运行五次，每次都是 110 步。耗时使用 MSVC Release 构建在 Intel Core i7-14700HX 上测量，关闭轨迹并计入等待最新代价场的时间。从 `ExecutionLoop::step()` 开始计时，到该步返回为止，逐步安全核对和写文件在计时区间之外。论文的 DecT 与本机控制循环计时的边界和硬件条件存在差异。步数也受端口布局、模块选址和操作时长影响。 [五次计时](benchmarks/table_iv_v1_29/timings.csv) · [逐步轨迹](benchmarks/table_iv_v1_29/scenario1_trace.txt)
+
+### 液滴怎么走
+
+1. 每滴保留一个左上角坐标。对 `2×2` 液滴，`(5,5)` 表示 `(5,5)`、`(6,5)`、`(5,6)`、`(6,6)` 四块电极同时被占用。每次移动仍是上下左右一格。
+2. Router 只把整个液滴能放下的位置放进代价场。障碍占据任意一块会被液滴盖住的电极时，对应的左上角坐标就被标为不可走。两滴之间留一格，相同大小的 `2×2` 液滴在横向或纵向的左上角距离至少为 3 格。检查同时考虑本步位置和前一步位置。
+3. 上层为待混合的两滴安排两个有间距的位置，等两滴都到达且整块模块清空无关液滴后，才开始混合。检测通过后，Router 把整滴送到输出口。端口坐标表示占用区域的左上角，例如 `(58,0)` 的液滴最右一列正好在第 59 列。
+
+本次固定使用 `4×4` 个 `6×6` 虚拟模块，18 个入口沿用 Table I 九组默认布局并将坐标乘以 2。Output 左上角为 `(58,0)`，Waste 为 `(0,58)`。Dispense、Mix、Detect 及 Output 移出分别用 1、3、2、1 步。混合产物仍按同一大小的 `2×2` 方形建模。上述布局、时长和产物形状是工程设定。当前覆盖大液滴的并行混合首个场景，Table IV 的其他场景、`3×3` 实验和变长流程留待后续验证。
+
+### 在 Visual Studio 里复跑
+
+打开本版源码目录，选 `dmf_paper_parallel_experiments.exe`。工作目录设为本版目录，启动参数填 `--table-iv-pilot table_iv_trace.txt`，可看到 110 步、9 滴输出的汇总，并在工作目录得到逐步轨迹。想测本机耗时，选 Release 配置，只传 `--table-iv-pilot`。
+
+从本版目录执行下列命令，可以按实际电极逐格复核已归档的轨迹。脚本检查范围、液滴间距、移动步长、活动模块及每组 Mix、Detect、Output 的先后。两次保存的试跑轨迹一致，40 项 CTest 全通过。Table II 的 240 次试验均完成，Table III 变长流程的六份 C++ 轨迹与 v1.28 一致。
+
+```powershell
+python -B benchmarks/table_iv_v1_29/check_trace.py
+```
 
 ## 编译与运行
 
