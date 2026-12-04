@@ -132,6 +132,10 @@ add_test(NAME paper_table_iv_3x3_output COMMAND dmf_paper_parallel_experiments
          --table-iv-pattern 3 OOOOOOOOO)
 add_test(NAME paper_table_iv_3x3_waste COMMAND dmf_paper_parallel_experiments
          --table-iv-pattern 3 OOOOOOOOW)
+add_test(NAME paper_table_iv_2x2_15 COMMAND dmf_paper_parallel_experiments
+         --table-iv-scale 15 1 1400)
+add_test(NAME paper_table_iv_2x2_25 COMMAND dmf_paper_parallel_experiments
+         --table-iv-scale 25 1 1400)
 add_test(NAME paper_parallel_seed1601 COMMAND dmf_paper_parallel_experiments --check-1601)
 add_test(NAME paper_parallel_15_scenario1 COMMAND dmf_paper_parallel_experiments --groups 15)
 add_test(NAME paper_parallel_25_scenario1 COMMAND dmf_paper_parallel_experiments --groups 25)

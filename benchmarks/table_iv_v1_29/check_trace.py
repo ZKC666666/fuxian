@@ -1,4 +1,4 @@
-"""独立逐格复核 Table IV 的 9 组案例。"""
+"""独立逐格复核 Table IV 并行混合案例。"""
 
 from itertools import combinations
 from pathlib import Path
@@ -32,9 +32,28 @@ def separated(first, second):
     return all(max(abs(x - a), abs(y - b)) > 1 for x, y in first for a, b in second)
 
 
-def read_trace(path, droplet_side=2):
+def board_side(groups, droplet_side):
+    require(groups in (9, 15, 25), "expected 9, 15 or 25 groups")
+    return (30 if groups == GROUPS else 60) * droplet_side
+
+
+def inlet_anchors(groups, droplet_side):
+    base = list(BASE_INLETS) if groups == GROUPS else []
+    if not base:
+        per_edge, extra_edges = divmod(groups, 4)
+        for group in range(groups):
+            row, edge = divmod(group, 4)
+            count = per_edge + (edge < extra_edges)
+            slot = (2 * row + 1) * 9 // (2 * count)
+            center = 4 + 6 * slot
+            for along in (center - 1, center + 1):
+                base.append(((0, along), (59, along), (along, 0), (along, 59))[edge])
+    return [(x * droplet_side, y * droplet_side) for x, y in base]
+
+
+def read_trace(path, droplet_side=2, group_count=GROUPS):
     text = path.read_text(encoding="utf-8")
-    board = 30 * droplet_side
+    board = board_side(group_count, droplet_side)
     lines = text.splitlines()
     require(lines and lines[0] == f"board={board} droplet_side={droplet_side} clearance=1 "
             f"output=({board - droplet_side},0) mix_cycles=3 detect_cycles=2",
@@ -56,7 +75,7 @@ def read_trace(path, droplet_side=2):
     intervals = re.findall(
         r"^group (\d+) mix=(\d+)\.\.(\d+) detect=(\d+)\.\.(\d+) "
         r"(?P<port>output|waste)_dispatch=(\d+) (?P=port)_arrival=(\d+)$", text, re.M)
-    require(len(intervals) == GROUPS and lines[-1] == f"complete steps={len(positions) - 1}",
+    require(len(intervals) == group_count and lines[-1] == f"complete steps={len(positions) - 1}",
             "trace does not report completion for all groups")
     groups = [(*map(int, row[:5]), row[5], *map(int, row[6:])) for row in intervals]
     return positions, active, groups
@@ -64,14 +83,15 @@ def read_trace(path, droplet_side=2):
 
 def audit_groups(frames, intervals, pattern, droplet_side):
     owners = [{} for _ in frames]
-    edge = 29 * droplet_side
-    inlets = [(x * droplet_side, y * droplet_side) for x, y in BASE_INLETS]
+    group_count = len(pattern)
+    edge = board_side(group_count, droplet_side) - droplet_side
+    inlets = inlet_anchors(group_count, droplet_side)
     for group, (key, mix_start, mix_end, detect_start, detect_end, terminal, dispatch, arrival) in enumerate(intervals):
         require(key == group + 1 and 0 < mix_start < mix_end < detect_start < detect_end < dispatch <= arrival
                 and arrival + 1 < len(frames), "bad group operation order")
         require(mix_end - mix_start == 3 and detect_end - detect_start == 2, "wrong operation duration")
         a, b = 2 * group + 1, 2 * group + 2
-        mixed, detected = 2 * GROUPS + key, 3 * GROUPS + key
+        mixed, detected = 2 * group_count + key, 3 * group_count + key
         for step in range(mix_start, mix_end):
             owners[step][a] = owners[step][b] = key
         for step in range(detect_start, detect_end):
@@ -92,9 +112,8 @@ def audit_groups(frames, intervals, pattern, droplet_side):
     return owners
 
 
-def audit_movement(frames, blockages, owners, droplet_side):
+def audit_movement(frames, blockages, owners, droplet_side, board):
     earlier, previous = {}, {}
-    board = 30 * droplet_side
     for step, (positions, active, owner) in enumerate(zip(frames, blockages, owners)):
         current = {key: electrodes(anchor, droplet_side, board) for key, anchor in positions.items()}
         for first, second in combinations(current.values(), 2):
@@ -129,13 +148,15 @@ def audit_movement(frames, blockages, owners, droplet_side):
 
 def audit_trace(path, pattern, droplet_side=2):
     require(droplet_side in (2, 3), "expected droplet side 2 or 3")
-    require(len(pattern) == GROUPS and set(pattern) <= {"O", "W"}, "expected nine O/W letters")
-    frames, active, intervals = read_trace(path, droplet_side)
+    require(set(pattern) <= {"O", "W"}, "expected one O/W letter per group")
+    group_count = len(pattern)
+    board = board_side(group_count, droplet_side)
+    frames, active, intervals = read_trace(path, droplet_side, group_count)
     owners = audit_groups(frames, intervals, pattern, droplet_side)
-    audit_movement(frames, active, owners, droplet_side)
+    audit_movement(frames, active, owners, droplet_side, board)
     terminal_wait = 0
     for key, *_, dispatch, arrival in intervals:
-        droplet = 3 * GROUPS + key
+        droplet = 3 * group_count + key
         if dispatch != arrival:
             terminal_wait += sum(frames[step][droplet] == frames[step - 1][droplet]
                                  for step in range(dispatch, arrival + 1))

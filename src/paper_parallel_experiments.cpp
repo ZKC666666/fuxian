@@ -38,8 +38,14 @@ constexpr int max_steps = 1000;
 constexpr dmf::DropletId watched_droplet = 1;
 constexpr char regression_pattern[] = "WOOOOOWWW";
 constexpr std::array<int, 4> output_probabilities{100, 90, 70, 50};
-constexpr ParallelCase tableIvCase(int droplet_side) {
-    return {30 * droplet_side, 4, group_count, droplet_side};
+ParallelCase tableIvCase(int droplet_side, int groups = group_count) {
+    auto config = dmf::paper::caseForGroups(groups);
+    if (!config || (droplet_side == 3 && groups != group_count)) {
+        throw std::invalid_argument("unsupported Table IV droplet size and group count");
+    }
+    config->chip_side *= droplet_side;
+    config->droplet_side = droplet_side;
+    return *config;
 }
 
 struct TableIiiPilot {
@@ -554,10 +560,10 @@ TrialResult runTableIvTrial(const ParallelCase& config, const std::vector<std::s
     return trial;
 }
 
-std::vector<std::string> tableIvOutcomes(std::string_view pattern) {
-    if (pattern.size() != group_count ||
+std::vector<std::string> tableIvOutcomes(std::string_view pattern, int groups) {
+    if (pattern.size() != static_cast<std::size_t>(groups) ||
         pattern.find_first_not_of("OW") != std::string_view::npos) {
-        throw std::invalid_argument("Table IV pattern must contain exactly nine O/W letters");
+        throw std::invalid_argument("expected one O/W letter per Table IV group");
     }
     std::vector<std::string> outcomes;
     for (const char branch : pattern) outcomes.emplace_back(branch == 'O' ? "output" : "waste");
@@ -565,7 +571,7 @@ std::vector<std::string> tableIvOutcomes(std::string_view pattern) {
 }
 
 int runTableIvPilot(const char* trace_path, std::string_view pattern) {
-    const auto trial = runTableIvTrial(tableIvCase(2), tableIvOutcomes(pattern), trace_path);
+    const auto trial = runTableIvTrial(tableIvCase(2), tableIvOutcomes(pattern, group_count), trace_path);
     if (!trial.failure.empty() || !trial.timeout.empty()) {
         throw std::runtime_error("after_step=" + std::to_string(trial.metrics.steps) + ": " +
                                  (trial.failure.empty() ? trial.timeout : trial.failure));
@@ -593,6 +599,10 @@ int writeTableIvResult(const TrialResult& trial, std::string_view pattern, const
               << " steps=" << trial.metrics.steps << " output_arrivals=" << trial.milestones.output_arrivals
               << " waste_arrivals=" << waste_arrivals << " last_detect=" << trial.milestones.last_detect
               << " last_arrival=" << last_arrival;
+    if (pattern.size() != group_count) {
+        std::cout << " route_requests=" << trial.metrics.route_requests
+                  << " route_arrivals=" << trial.metrics.route_arrivals;
+    }
     if (!trace_path) std::cout << " loop_us=" << trial.metrics.loop_microseconds;
     std::cout << '\n';
     if (!trial.failure.empty() || !trial.timeout.empty()) {
@@ -602,7 +612,8 @@ int writeTableIvResult(const TrialResult& trial, std::string_view pattern, const
     return 0;
 }
 
-int runTableIvScenario(std::string_view scenario_arg, std::string_view seed_arg, const char* trace_path) {
+int runTableIvScenario(const ParallelCase& config, std::string_view scenario_arg,
+                       std::string_view seed_arg, const char* trace_path) {
     int scenario = 0;
     unsigned seed = 0;
     const auto scenario_end = scenario_arg.data() + scenario_arg.size();
@@ -615,9 +626,12 @@ int runTableIvScenario(std::string_view scenario_arg, std::string_view seed_arg,
         throw std::invalid_argument("expected scenario 1..4 and an unsigned integer seed");
     }
     const auto probability = output_probabilities.at(scenario - 1);
-    const auto config = tableIvCase(2);
     const auto outcomes = outcomesFor(config, probability, seed);
     const auto trial = runTableIvTrial(config, outcomes, trace_path);
+    if (config.groups != group_count) {
+        std::cout << "groups=" << config.groups << " board=" << config.chip_side
+                  << " droplet_side=" << config.droplet_side << ' ';
+    }
     std::cout << "scenario=" << scenario << " output_percent=" << probability << " seed=" << seed << ' ';
     return writeTableIvResult(trial, outcomePattern(outcomes), trace_path);
 }
@@ -626,8 +640,11 @@ int runTableIvPattern(std::string_view side, std::string_view pattern, const cha
     if (side != "2" && side != "3") {
         throw std::invalid_argument("expected a droplet side of 2 or 3");
     }
-    const auto config = tableIvCase(side == "2" ? 2 : 3);
-    const auto trial = runTableIvTrial(config, tableIvOutcomes(pattern), trace_path);
+    if (pattern.size() != group_count && pattern.size() != 15 && pattern.size() != 25) {
+        throw std::invalid_argument("expected a Table IV pattern of length 9, 15 or 25");
+    }
+    const auto config = tableIvCase(side == "2" ? 2 : 3, static_cast<int>(pattern.size()));
+    const auto trial = runTableIvTrial(config, tableIvOutcomes(pattern, config.groups), trace_path);
     std::cout << "board=" << config.chip_side << " droplet_side=" << config.droplet_side << ' ';
     return writeTableIvResult(trial, pattern, trace_path);
 }
@@ -967,7 +984,24 @@ int main(int argc, char** argv) {
             return 2;
         }
         try {
-            return runTableIvScenario(argv[2], argv[3], argc == 5 ? argv[4] : nullptr);
+            return runTableIvScenario(tableIvCase(2), argv[2], argv[3], argc == 5 ? argv[4] : nullptr);
+        } catch (const std::exception& error) {
+            std::cerr << "Table IV: " << error.what() << '\n';
+            return 1;
+        }
+    }
+    if (argc >= 2 && std::string_view(argv[1]) == "--table-iv-scale") {
+        if (argc < 5 || argc > 6) {
+            std::cerr << "usage: dmf_paper_parallel_experiments --table-iv-scale GROUPS SCENARIO SEED [TRACE]\n";
+            return 2;
+        }
+        try {
+            const std::string_view groups(argv[2]);
+            if (groups != "15" && groups != "25") {
+                throw std::invalid_argument("expected 15 or 25 groups");
+            }
+            return runTableIvScenario(tableIvCase(2, groups == "15" ? 15 : 25), argv[3],
+                                      argv[4], argc == 6 ? argv[5] : nullptr);
         } catch (const std::exception& error) {
             std::cerr << "Table IV: " << error.what() << '\n';
             return 1;

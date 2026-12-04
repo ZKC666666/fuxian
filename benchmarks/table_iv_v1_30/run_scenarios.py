@@ -9,7 +9,7 @@ import sys
 
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.with_name("table_iv_v1_29")))
-from check_trace import audit_trace, require
+from check_trace import GROUPS, audit_trace, board_side, require
 
 
 PAPER = ((100, 228.00), (90, 240.80), (70, 188.80), (50, 212.00))
@@ -28,14 +28,19 @@ def invoke(args):
     return fields, fields.get("status", "failed"), result.stderr.strip()
 
 
-def run_case(exe, directory, scenario, probability, seed, *, droplet_side=2, fixed_pattern=None):
+def run_case(exe, directory, scenario, probability, seed, *, droplet_side=2,
+             groups=GROUPS, fixed_pattern=None):
     trace = Path("traces") / f"s{scenario}_{seed}.txt"
+    board = board_side(groups, droplet_side)
     if fixed_pattern is None:
-        args = [str(exe), "--table-iv-scenario", str(scenario), str(seed)]
+        mode = ["--table-iv-scenario"] if groups == GROUPS else ["--table-iv-scale", str(groups)]
+        args = [str(exe), *mode, str(scenario), str(seed)]
         expected = dict(scenario=str(scenario), output_percent=str(probability), seed=str(seed))
+        if groups != GROUPS:
+            expected.update(groups=str(groups), board=str(board), droplet_side=str(droplet_side))
     else:
         args = [str(exe), "--table-iv-pattern", str(droplet_side), fixed_pattern]
-        expected = dict(board=str(30 * droplet_side), droplet_side=str(droplet_side), pattern=fixed_pattern)
+        expected = dict(board=str(board), droplet_side=str(droplet_side), pattern=fixed_pattern)
     measured, status, error = invoke(args)
     replay, replay_status, replay_error = invoke([*args, str(directory / trace)])
     pattern = measured.get("pattern", replay.get("pattern", ""))
@@ -45,6 +50,9 @@ def run_case(exe, directory, scenario, probability, seed, *, droplet_side=2, fix
                last_arrival=measured.get("last_arrival", ""), last_removed="", steps_after_last_detect="",
                terminal_wait="", mean_loop_ms="", trace=trace.as_posix() if (directory / trace).is_file() else "",
                error=" | ".join(message for message in (error, replay_error) if message))
+    if groups != GROUPS:
+        row.update(groups=groups, board=board, droplet_side=droplet_side,
+                   route_requests=measured.get("route_requests", ""), route_arrivals=measured.get("route_arrivals", ""))
     try:
         require(status == replay_status, f"measured and replay statuses differ: {status}, {replay_status}")
         if status != "complete":
@@ -52,11 +60,15 @@ def run_case(exe, directory, scenario, probability, seed, *, droplet_side=2, fix
         require({key: value for key, value in measured.items() if key != "loop_us"} == replay,
                 "measured and replay milestones differ")
         require(all(measured[key] == value for key, value in expected.items()), "wrong trial input")
+        require(len(pattern) == groups, "wrong pattern length")
+        if groups != GROUPS:
+            require(int(measured["route_requests"]) == int(measured["route_arrivals"]) == 4 * groups,
+                    "unexpected number of dispatched or completed routes")
         checked = audit_trace(directory / trace, pattern, droplet_side)
         steps, detected = checked["steps"], checked["last_detect"]
         for key in ("steps", "last_detect", "last_arrival", "output_arrivals", "waste_arrivals"):
             require(checked[key] == int(measured[key]), f"trace and program disagree about {key}")
-        require(droplet_side != 2 or scenario != 1 or steps == 110,
+        require(groups != GROUPS or droplet_side != 2 or scenario != 1 or steps == 110,
                 "2×2 all-Output case changed from the v1.29 result")
         row.update(last_removed=checked["last_arrival"] + 1, steps_after_last_detect=steps - detected,
                    terminal_wait=checked["terminal_wait"], mean_loop_ms=f"{int(measured['loop_us']) / (steps * 1000):.6f}")
@@ -72,9 +84,9 @@ def write_csv(path, rows):
         writer.writerows(rows)
 
 
-def summarize(rows):
+def summarize(rows, paper=PAPER):
     summary = []
-    for scenario, (probability, paper_steps) in enumerate(PAPER, 1):
+    for scenario, (probability, paper_steps) in enumerate(paper, 1):
         cases = [case for case in rows if case["scenario"] == scenario]
         complete = [case for case in cases if case["status"] == "complete"]
         entry = dict(scenario=scenario, output_percent=probability, complete=len(complete),

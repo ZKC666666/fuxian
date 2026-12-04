@@ -2,7 +2,7 @@
 
 本工程依据论文 [A Two-Layer Decoupled Synthesis Framework for Uncertain Biochemical Protocols on Active-Matrix Digital Microfluidic Platforms](https://doi.org/10.1109/TCAD.2026.3721419) 逐步复现。论文给出了框架和伪代码，没有公开完整实现与实验生成程序。工程使用 C++17，文档使用中文。
 
-本源码为 **v1.31 Table IV 九组混合的 2×2 与 3×3 对照**。每个正式版本都用 Git 标签保存，桌面的 `PROJECT/versions/版本号` 可独立用 Visual Studio 打开。此前的探索原型保存在 Git 标签 `v0.0-prototype`。
+本源码为 **v1.32 Table IV 的 2×2 液滴 15 组和 25 组混合**。每个正式版本都用 Git 标签保存，桌面的 `PROJECT/versions/版本号` 可独立用 Visual Studio 打开。此前的探索原型保存在 Git 标签 `v0.0-prototype`。
 
 ## 先理解两个图
 
@@ -1059,6 +1059,35 @@ python -B benchmarks/table_iv_v1_30/run_scenarios.py C:/path/to/dmf_paper_parall
 ```powershell
 python -B benchmarks/table_iv_v1_31/run_pairs.py C:/path/to/dmf_paper_parallel_experiments.exe table_iv_pairs
 python -B benchmarks/table_iv_v1_29/check_trace.py table_iv_trace.txt WWOWWOOWW 3
+```
+
+## v1.32 Table IV 的 2×2 液滴 15 组和 25 组混合
+
+补齐 Table IV 上半部分的 `120×120` 阵列、`2×2` 液滴两行。15 组和 25 组各跑四个输出场景，每个场景使用五个预先确定的种子，共 40 次试验，全部完成。100% Output 场景的五次运行共享相同分支序列。每次实际走 Output 和 Waste 的组数、完整分支序列及种子都已归档。 [逐次结果](benchmarks/table_iv_v1_32/results/trials.csv)
+
+| Output 概率 | 本次 15 组平均步数 | 论文 15 组 | 本次 25 组平均步数 | 论文 25 组 |
+| ---: | ---: | ---: | ---: | ---: |
+| 100% | 230.00 | 339.60 | 249.00 | 360.80 |
+| 90% | 229.60 | 334.40 | 249.00 | 383.20 |
+| 70% | 229.60 | 328.80 | 247.00 | 375.60 |
+| 50% | 228.00 | 357.60 | 246.00 | 378.00 |
+
+本次四个场景中，25 组比 15 组平均多用 17.40～19.40 步。最后一次 Detect 的完成时刻从第 29 步变为第 41 步，两种规模从最后一次 Detect 到所有产物移出还相差 5.40～7.40 步。全 Output 时，两种规模都是第 4 组最后移出。15 组第 229 步到达出口、第 230 步移出，25 组第 248 步到达、第 249 步移出。 [15 组轨迹](benchmarks/table_iv_v1_32/results/g15/traces/s1_1400.txt) · [25 组轨迹](benchmarks/table_iv_v1_32/results/g25/traces/s1_1400.txt)
+
+两种规模均用 `9×9` 个 `6×6` 虚拟模块。入口沿四边按原 Table I 中各组数的默认规则布置并放大，分别是 30 个和 50 个。Output 与 Waste 左上角分别为 `(118,0)` 和 `(0,118)`。供液、混合、检测、移出分别用 1、3、2、1 步，混合产物仍按 `2×2` 方形占用建模。这些布局和时长是工程设定，跨规模的步数差包含了各自入口布置带来的路径变化。
+
+同一台机器用 Release 构建关闭轨迹输出后，15 组的场景平均每步控制循环耗时为 0.255～0.274 ms，25 组为 0.414～0.433 ms。计时范围沿用 v1.29。论文两行分别给出 16.57 和 34.00 ms 的 DecT。四场景中，总步数和单步耗时都随组数增加而上升，这个方向与论文一致。绝对结果受实验设定、计时口径和硬件条件影响。 [场景汇总及计时](benchmarks/table_iv_v1_32/results/summary.csv)
+
+每次试验都逐格检查边界、液滴间距、活动模块和实际移出口。15 组每次 60 个路由任务全部到达，25 组每次 100 个全部到达。40 份新轨迹复跑一致，v1.31 两种尺寸的九组轨迹均与归档一致，45 项 CTest 全部通过。
+
+### 在 Visual Studio 里复跑
+
+打开本版源码目录，选 `dmf_paper_parallel_experiments.exe`。启动参数填 `--table-iv-scale 25 1 1400 table_iv_trace.txt`，对应 25 组、场景 1、种子 1400。程序应报告 249 步、25 滴 Output、100 个路由任务到达。省略轨迹文件名可测每步控制循环耗时。
+
+编译完成后也可从本版目录批量复跑，结果保存在新建的 `table_iv_large_results`。
+
+```powershell
+python -B benchmarks/table_iv_v1_32/run_large_cases.py C:/path/to/dmf_paper_parallel_experiments.exe table_iv_large_results
 ```
 
 ## 编译与运行
