@@ -1,0 +1,5 @@
+scenario,output_percent,complete_pairs,total,mean_steps_2x2,mean_steps_3x3,mean_last_detect_2x2,mean_last_detect_3x3,mean_steps_after_last_detect_2x2,mean_steps_after_last_detect_3x3,mean_loop_ms_2x2,mean_loop_ms_3x3,mean_delta_steps,paper_steps_2x2,paper_steps_3x3
+1,100,5,5,110.00,158.00,29.00,36.00,81.00,122.00,0.056193,0.134418,48.00,228.00,310.80
+2,90,5,5,107.60,155.20,29.00,36.00,78.60,119.20,0.057062,0.133491,47.60,240.80,331.20
+3,70,5,5,114.40,164.60,29.00,36.00,85.40,128.60,0.056800,0.134643,50.20,188.80,336.00
+4,50,5,5,114.00,164.20,29.00,36.00,85.00,128.20,0.057165,0.136551,50.20,212.00,353.40

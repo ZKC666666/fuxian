@@ -128,6 +128,10 @@ add_test(NAME paper_table_iv_pilot COMMAND dmf_paper_parallel_experiments --tabl
 add_test(NAME paper_table_iv_waste COMMAND dmf_paper_parallel_experiments
          --table-iv-pilot paper_table_iv_waste_check.txt OOOOOOOOW)
 set_tests_properties(paper_table_iv_waste PROPERTIES PASS_REGULAR_EXPRESSION "outputs=8")
+add_test(NAME paper_table_iv_3x3_output COMMAND dmf_paper_parallel_experiments
+         --table-iv-pattern 3 OOOOOOOOO)
+add_test(NAME paper_table_iv_3x3_waste COMMAND dmf_paper_parallel_experiments
+         --table-iv-pattern 3 OOOOOOOOW)
 add_test(NAME paper_parallel_seed1601 COMMAND dmf_paper_parallel_experiments --check-1601)
 add_test(NAME paper_parallel_15_scenario1 COMMAND dmf_paper_parallel_experiments --groups 15)
 add_test(NAME paper_parallel_25_scenario1 COMMAND dmf_paper_parallel_experiments --groups 25)

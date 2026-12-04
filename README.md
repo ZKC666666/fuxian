@@ -2,7 +2,7 @@
 
 本工程依据论文 [A Two-Layer Decoupled Synthesis Framework for Uncertain Biochemical Protocols on Active-Matrix Digital Microfluidic Platforms](https://doi.org/10.1109/TCAD.2026.3721419) 逐步复现。论文给出了框架和伪代码，没有公开完整实现与实验生成程序。工程使用 C++17，文档使用中文。
 
-本源码为 **v1.30 Table IV 大液滴四场景对照**。每个正式版本都用 Git 标签保存，桌面的 `PROJECT/versions/版本号` 可独立用 Visual Studio 打开。此前的探索原型保存在 Git 标签 `v0.0-prototype`。
+本源码为 **v1.31 Table IV 九组混合的 2×2 与 3×3 对照**。每个正式版本都用 Git 标签保存，桌面的 `PROJECT/versions/版本号` 可独立用 Visual Studio 打开。此前的探索原型保存在 Git 标签 `v0.0-prototype`。
 
 ## 先理解两个图
 
@@ -1029,6 +1029,36 @@ python -B benchmarks/table_iv_v1_29/check_trace.py
 
 ```powershell
 python -B benchmarks/table_iv_v1_30/run_scenarios.py C:/path/to/dmf_paper_parallel_experiments.exe table_iv_results
+```
+
+## v1.31 Table IV 九组混合的 2×2 与 3×3 对照
+
+补齐 Table IV 的 `90×90` 阵列、`3×3` 液滴、9 组混合一行。直接读取 v1.30 归档的 20 条 O/W 序列，每条分别在 `60×60`、`2×2` 与 `90×90`、`3×3` 上运行。例如种子 `1600` 两边都用 `WWOWWOOWW`，有 3 组走 Output、6 组走 Waste。每个概率对应五条记录，100% Output 的五条记录共用同一个分支序列。 [逐次配对记录](benchmarks/table_iv_v1_31/results/pairs.csv)
+
+| Output 概率 | 完成配对 | 本次 2×2 平均步数 | 本次 3×3 平均步数 | 本次增加步数 | 论文 2×2 平均步数 | 论文 3×3 平均步数 |
+| ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| 100% | 5/5 | 110.00 | 158.00 | 48.00 | 228.00 | 310.80 |
+| 90% | 5/5 | 107.60 | 155.20 | 47.60 | 240.80 | 331.20 |
+| 70% | 5/5 | 114.40 | 164.60 | 50.20 | 188.80 | 336.00 |
+| 50% | 5/5 | 114.00 | 164.20 | 50.20 | 212.00 | 353.40 |
+
+四个场景的最后一次检测都从第 29 步推迟到第 36 步，末次检测之后平均多用 40.60～43.20 步。以种子 `1600` 为例，两次都是第 4 组最后从 Waste 移出。放大后，这组从检测位置 `(66,12)` 到 Waste `(0,87)` 走 141 步。原布局从 `(44,8)` 到 `(0,58)` 走 94 步。两次总步数从 124 增加到 178。 [178 步的轨迹](benchmarks/table_iv_v1_31/results/traces/s3_1600.txt)
+
+入口和模块按同一规则放大。大阵列使用 `4×4` 个 `9×9` 模块，Output 与 Waste 左上角为 `(87,0)` 和 `(0,87)`。液滴间仍留一格，每步移动一个电极，供液、混合、检测、移出时长仍为 1、3、2、1 步。混合产物沿用同尺寸方形模型。两组试验衡量液滴、阵列及布局同时放大后的变化，这些布局、时长和产物形状都是工程设定。
+
+同一台机器用同一份 Release 构建分别关闭轨迹计时，`2×2` 四个场景的平均每步耗时为 0.0562～0.0572 ms，`3×3` 为 0.1335～0.1366 ms，计时范围沿用 v1.29。论文两行的 DecT 分别为 2.95 和 2.97 ms。本次步数在放大后四场景均增加，这个方向与论文一致。绝对步数和耗时增长幅度存在差距。 [场景汇总及两种尺寸的计时](benchmarks/table_iv_v1_31/results/summary.csv)
+
+两种尺寸的逐步轨迹都通过电极占用、间距、模块和端口核对。20 条 `2×2` 轨迹逐行匹配 v1.30，20 条 `3×3` 轨迹分别复跑一致，43 项 CTest 全部通过。
+
+### 在 Visual Studio 里复跑
+
+打开本版源码目录，选 `dmf_paper_parallel_experiments.exe`。启动参数填 `--table-iv-pattern 3 WWOWWOOWW table_iv_trace.txt`，可复跑 178 步、3 滴 Output、6 滴 Waste 的案例。第一个参数 `3` 是液滴边长，后面的九个字母依次是每组的出口。省略轨迹文件名可测单步控制循环时间。
+
+批量复跑两种尺寸时，指定编译好的程序，并给结果选一个新目录。逐格检查单条轨迹时，最后填液滴边长。
+
+```powershell
+python -B benchmarks/table_iv_v1_31/run_pairs.py C:/path/to/dmf_paper_parallel_experiments.exe table_iv_pairs
+python -B benchmarks/table_iv_v1_29/check_trace.py table_iv_trace.txt WWOWWOOWW 3
 ```
 
 ## 编译与运行

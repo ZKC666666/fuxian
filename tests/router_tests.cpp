@@ -175,22 +175,24 @@ void terminalPlanningKeepsAnAlreadyArrivedDropletUntilConsumed() {
     check(!router.hasTasks() && positions.at(2) == port, "terminal replay did not finish");
 }
 
-void largeDropletRoutesWithItsWholeFootprint() {
-    constexpr int side = 2;
-    const dmf::Point target{7, 2};
+void largeDropletRoutesWithItsWholeFootprint(int side) {
+    constexpr int width = 9;
+    constexpr int height = 7;
+    const dmf::Point target{width - side, 2};
     const dmf::Point obstacle{4, 3};
     dmf::DropletPositions positions{{1, {0, 2}}};
-    dmf::Router router(9, 7, positions, 2, dmf::CostFieldMode::WaitForLatest, side);
-    rejects<std::invalid_argument>([&] { router.addTasks({{1, 1, {8, 2}, 0}}); },
+    dmf::Router router(width, height, positions, 2, dmf::CostFieldMode::WaitForLatest, side);
+    rejects<std::invalid_argument>([&] { router.addTasks({{1, 1, {target.x + 1, 2}, 0}}); },
                                   "router accepted a footprint extending past the board");
-    router.setBlockages({{1, obstacle, 1}, {2, {8, 6}, 1}});
+    router.setBlockages({{1, obstacle, 1}, {2, {width - 1, height - 1}, 1}});
     router.addTasks({{1, 1, target, 0}});
     int steps = 0;
     while (router.hasTasks() && steps < 20) {
         advanceAsCommanded(router);
         ++steps;
         const auto point = positions.at(1);
-        check(point.x >= 0 && point.x <= 7 && point.y >= 0 && point.y <= 5,
+        check(point.x >= 0 && point.x + side <= width &&
+              point.y >= 0 && point.y + side <= height,
               "large droplet moved outside the board");
         check(obstacle.x < point.x || obstacle.x >= point.x + side ||
               obstacle.y < point.y || obstacle.y >= point.y + side,
@@ -200,17 +202,19 @@ void largeDropletRoutesWithItsWholeFootprint() {
           "large droplet did not finish its detour");
 }
 
-void largeDropletsRequireClearanceAndCanUseTerminalPlans() {
-    dmf::DropletPositions too_close{{1, {0, 0}}, {2, {2, 0}}};
+void largeDropletsRequireClearanceAndCanUseTerminalPlans(int side) {
+    constexpr int width = 9;
+    const int clearance = side + 1;
+    dmf::DropletPositions too_close{{1, {0, 0}}, {2, {side, 0}}};
     rejects<std::invalid_argument>(
-        [&] { dmf::Router router(9, 7, too_close, 2, dmf::CostFieldMode::WaitForLatest, 2); },
+        [&] { dmf::Router router(width, 7, too_close, 2, dmf::CostFieldMode::WaitForLatest, side); },
         "touching large droplets were accepted");
 
-    const dmf::Point port{7, 2};
-    dmf::DropletPositions positions{{1, port}, {2, {4, 2}}};
-    dmf::Router router(9, 7, positions, 2, dmf::CostFieldMode::WaitForLatest, 2);
+    const dmf::Point port{width - side, 2};
+    dmf::DropletPositions positions{{1, port}, {2, {port.x - clearance, 2}}};
+    dmf::Router router(width, 7, positions, 2, dmf::CostFieldMode::WaitForLatest, side);
     const auto plan = router.planTerminalBatch({{1, 1, port, 0}, {2, 2, port, 0}});
-    check(!plan.empty() && distance(plan.front().at(0).to, port) >= 3 &&
+    check(!plan.empty() && distance(plan.front().at(0).to, port) >= clearance &&
               plan.back().at(0).to == port,
           "large-droplet terminal plan disregarded clearance or the edge port");
 }
@@ -226,8 +230,10 @@ int main() {
         invalidFeedbackLeavesStateUnchanged();
         sharedTargetReusesOneField();
         terminalPlanningKeepsAnAlreadyArrivedDropletUntilConsumed();
-        largeDropletRoutesWithItsWholeFootprint();
-        largeDropletsRequireClearanceAndCanUseTerminalPlans();
+        for (const int side : {2, 3}) {
+            largeDropletRoutesWithItsWholeFootprint(side);
+            largeDropletsRequireClearanceAndCanUseTerminalPlans(side);
+        }
         std::cout << "router tests: passed\n";
     } catch (const std::exception& error) {
         std::cerr << "router tests: " << error.what() << '\n';

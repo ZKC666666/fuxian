@@ -23,13 +23,19 @@ def invoke(args):
     line = result.stdout.strip()
     fields = dict(token.split("=", 1) for token in line.split() if "=" in token)
     if result.returncode:
-        return fields, fields.get("status", "failed"), result.stderr.strip() or line
+        status = "timeout" if fields.get("status") == "timeout" else "failed"
+        return fields, status, result.stderr.strip() or line
     return fields, fields.get("status", "failed"), result.stderr.strip()
 
 
-def run_case(exe, directory, scenario, probability, seed):
+def run_case(exe, directory, scenario, probability, seed, *, droplet_side=2, fixed_pattern=None):
     trace = Path("traces") / f"s{scenario}_{seed}.txt"
-    args = [str(exe), "--table-iv-scenario", str(scenario), str(seed)]
+    if fixed_pattern is None:
+        args = [str(exe), "--table-iv-scenario", str(scenario), str(seed)]
+        expected = dict(scenario=str(scenario), output_percent=str(probability), seed=str(seed))
+    else:
+        args = [str(exe), "--table-iv-pattern", str(droplet_side), fixed_pattern]
+        expected = dict(board=str(30 * droplet_side), droplet_side=str(droplet_side), pattern=fixed_pattern)
     measured, status, error = invoke(args)
     replay, replay_status, replay_error = invoke([*args, str(directory / trace)])
     pattern = measured.get("pattern", replay.get("pattern", ""))
@@ -45,13 +51,13 @@ def run_case(exe, directory, scenario, probability, seed):
             return row
         require({key: value for key, value in measured.items() if key != "loop_us"} == replay,
                 "measured and replay milestones differ")
-        require((int(measured["scenario"]), int(measured["output_percent"]), int(measured["seed"])) ==
-                (scenario, probability, seed), "wrong scenario or seed")
-        checked = audit_trace(directory / trace, pattern)
+        require(all(measured[key] == value for key, value in expected.items()), "wrong trial input")
+        checked = audit_trace(directory / trace, pattern, droplet_side)
         steps, detected = checked["steps"], checked["last_detect"]
         for key in ("steps", "last_detect", "last_arrival", "output_arrivals", "waste_arrivals"):
             require(checked[key] == int(measured[key]), f"trace and program disagree about {key}")
-        require(scenario != 1 or steps == 110, "100% Output case changed from the v1.29 result")
+        require(droplet_side != 2 or scenario != 1 or steps == 110,
+                "2×2 all-Output case changed from the v1.29 result")
         row.update(last_removed=checked["last_arrival"] + 1, steps_after_last_detect=steps - detected,
                    terminal_wait=checked["terminal_wait"], mean_loop_ms=f"{int(measured['loop_us']) / (steps * 1000):.6f}")
     except (OSError, ValueError, KeyError) as issue:
