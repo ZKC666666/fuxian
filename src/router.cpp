@@ -41,9 +41,10 @@ bool Router::DetourState::observeCycle(Point current) {
 }
 
 Router::Router(int width, int height, DropletPositions& positions,
-               int minimum_separation, CostFieldMode field_mode, int droplet_side)
+               int minimum_separation, CostFieldMode field_mode, int droplet_side,
+               PairRecoveryMode pair_recovery)
     : width_(width), height_(height), geometry_(droplet_side, minimum_separation),
-      field_mode_(field_mode),
+      field_mode_(field_mode), pair_recovery_mode_(pair_recovery),
       positions_(positions), previous_positions_(positions) {
     if (!squareFits({0, 0}, droplet_side, width, height)) {
         throw std::invalid_argument("droplet footprint exceeds router dimensions");
@@ -142,7 +143,7 @@ void Router::recordIdleStep() {
     // Without movement, current positions also cover the preceding positions.
     previous_positions_.clear();
     pair_history_.clear();
-    pair_plan_.clear();
+    clearPairPlan();
 }
 
 int Router::upcomingRegion(Point point) const {
@@ -288,7 +289,7 @@ void Router::refreshUnusableField(CostFieldKey key, const std::array<Point, 4>& 
 void Router::environmentChanged() {
     detours_.clear();
     pair_history_.clear();
-    pair_plan_.clear();
+    clearPairPlan();
     open_components_.clear();
     future_components_.clear();
     crossing_paths_.clear();
@@ -498,7 +499,7 @@ std::vector<RouteArrival> Router::addTasks(const std::vector<RoutingTask>& tasks
     }
     if (!tasks.empty()) {
         pair_history_.clear();
-        pair_plan_.clear();
+        clearPairPlan();
     }
     std::vector<RouteArrival> arrived;
     for (const auto& task : tasks) {
@@ -822,12 +823,7 @@ std::vector<RouteArrival> Router::applyFeedback(
         }
     }
 
-    if (!pair_plan_.empty() &&
-        std::any_of(pending_.begin(), pending_.end(), [&](const MoveCommand& command) {
-            return !(observed.at(command.droplet) == command.to);
-        })) {
-        pair_plan_.clear();
-    }
+    applyPairFeedback(observed);
     previous_positions_ = positions_;
     std::vector<RouteArrival> arrived;
     for (const auto& command : pending_) {

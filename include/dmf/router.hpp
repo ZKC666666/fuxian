@@ -36,6 +36,7 @@ struct MoveFeedback {
 using TerminalBatchPlan = std::vector<std::vector<MoveCommand>>;
 
 enum class CostFieldMode { Asynchronous, WaitForLatest };
+enum class PairRecoveryMode { OnRepetition, Early, EarlyWithRetry };
 
 struct RouteCandidateTrace {
     Point point;
@@ -62,7 +63,8 @@ public:
     Router(int width, int height, DropletPositions& positions,
            int minimum_separation = 2,
            CostFieldMode field_mode = CostFieldMode::Asynchronous,
-           int droplet_side = 1);
+           int droplet_side = 1,
+           PairRecoveryMode pair_recovery = PairRecoveryMode::OnRepetition);
 
     std::vector<RouteArrival> addTasks(const std::vector<RoutingTask>& tasks);
     void setBlockages(const std::vector<VirtualModule>& modules);
@@ -126,6 +128,7 @@ private:
     int height_;
     DropletGeometry geometry_;
     CostFieldMode field_mode_;
+    PairRecoveryMode pair_recovery_mode_;
     DropletPositions& positions_;
     DropletPositions previous_positions_;
     std::map<DropletId, RoutingTask> tasks_;
@@ -137,6 +140,8 @@ private:
     };
     std::deque<PairObservation> pair_history_;
     std::deque<std::array<MoveCommand, 2>> pair_plan_;
+    bool pair_step_issued_ = false;
+    bool retrying_pair_step_ = false;
     std::vector<int> upcoming_region_;
     std::map<DropletId, int> upcoming_input_owners_;
     std::vector<UpcomingBlockage> upcoming_blockages_;
@@ -190,7 +195,10 @@ private:
     std::optional<Point> nextDetourMove(DropletId droplet, Point target,
                                          int allowed_region, const Occupancy& occupied);
     bool recoverPair(const Occupancy& occupied, RouteDecisionTrace* trace);
+    bool blockedByPartner(Point current, Point target, Point partner);
     bool replayPairStep(const Occupancy& occupied, RouteDecisionTrace* trace);
+    void clearPairPlan();
+    void applyPairFeedback(const DropletPositions& observed);
     std::map<int, DropletId> terminalLeaders() const;
     void installUpdatedField(CostFieldKey key, std::vector<int> field);
     int futureCost(Point candidate, DropletId droplet,

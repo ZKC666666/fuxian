@@ -2,7 +2,31 @@
 
 本工程依据论文 [A Two-Layer Decoupled Synthesis Framework for Uncertain Biochemical Protocols on Active-Matrix Digital Microfluidic Platforms](https://doi.org/10.1109/TCAD.2026.3721419) 逐步复现。论文给出了框架和伪代码，没有公开完整实现与实验生成程序。工程使用 C++17，文档使用中文。
 
-本源码为 **v1.32 Table IV 的 2×2 液滴 15 组和 25 组混合**。每个正式版本都用 Git 标签保存，桌面的 `PROJECT/versions/版本号` 可独立用 Visual Studio 打开。此前的探索原型保存在 Git 标签 `v0.0-prototype`。
+本源码为 **v1.33 双液滴会车的提前搜索与有限重试**。每个正式版本都用 Git 标签保存，桌面的 `PROJECT/versions/版本号` 可独立用 Visual Studio 打开。此前的探索原型保存在 Git 标签 `v0.0-prototype`。
+
+## v1.33 双液滴会车实验
+
+在 7×3 阵列的单格宽通道里，A 从 (2,2) 到 (6,2)，B 从 (4,2) 到 (0,2)。B 可用第 4 列的两格避让区给 A 让路。单格液滴的 Chebyshev 最小间距为 2。故障场景让 B 第一次从 (4,1) 向 (4,0) 移动时留在原位。
+
+`Early` 在双方都有能缩短代价场距离的候选格、但这些格都被对方的当前占用挡住时，提前调用已有的双液滴搜索。`EarlyWithRetry` 额外处理联合计划中单滴移动、另一滴等待的失败，按实际位置和历史占用校验后重试一次。重试失败、布局变化或合法性校验失败时清除原计划。实验通过三种模式进行，普通路由入口仍使用 `OnRepetition`。
+
+| 配置 | 正常步数 | 故障步数 | 故障后到 B 进入最深处 | 间距违规 |
+|---|---:|---:|---:|---:|
+| v1.32 原版 | 20 | 27 | 7 步 | 0 |
+| 只提前搜索 | 14 | 21 | 7 步 | 0 |
+| 提前搜索加有限重试 | 14 | 15 | 1 步 | 0 |
+
+六组都到达两滴。独立检查逐步验证了计划位置和实际位置，并核对当前、上一拍及同步移动后的间距。Release 下原版与改动版使用相同编译器和优化选项。每组重复 1000 次计时，计入 Router 的决策和反馈处理，轨迹诊断、文件输出和运行初始化在计时区间以外。每次完整运行的 Router 耗时中位数如下。
+
+| 配置 | 正常总耗时（μs） | 故障总耗时（μs） | 正常每步决策 P95（μs） | 故障每步决策 P95（μs） |
+|---|---:|---:|---:|---:|
+| v1.32 原版 | 167.35 | 306.15 | 33.3 | 127.5 |
+| 只提前搜索 | 145.10 | 286.50 | 122.6 | 129.5 |
+| 提前搜索加有限重试 | 142.70 | 141.45 | 121.7 | 116.3 |
+
+提前搜索把第一次联合规划从第 6 步提到了第 1 步。在正常场景中，联合搜索步在 14 步轨迹里占的比例变大，因此总耗时下降时每步 P95 仍可能上升。本实验的数值适用于该双液滴布局和指定失败事件。 [汇总数据](benchmarks/passing_bay_v1_33/summary.csv) · [原版轨迹](benchmarks/passing_bay_v1_33/original_trace.csv) · [改动版轨迹](benchmarks/passing_bay_v1_33/variant_trace.csv)
+
+在 Visual Studio 打开 `PROJECT/versions/v1.33`，选择 Release 和 `dmf_passing_bay_experiment.exe` 后运行，可查看六组逐步轨迹。原版计时可用独立的 `benchmarks/passing_bay_original` 构建入口，默认使用同级的 v1.32 源码目录，也可以通过 `DMF_V132_SOURCE` 指定源码目录。两个可执行文件都接受 `--trace` 和 `--timings 次数`。将原版和改动版的轨迹交给 `benchmarks/verify_passing_bay.py` 可以重新核查，另可通过 `--original-timings` 和 `--variant-timings` 传入计时结果。
 
 ## 先理解两个图
 

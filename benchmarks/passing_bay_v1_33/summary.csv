@@ -1,0 +1,7 @@
+mode,scenario,steps,arrived,spacing_violations,first_pair_step,failed_step,first_yield_clear_step,failure_to_clear_steps,searches,retries,timing_runs,median_router_total_us,p95_plan_step_us,median_first_pair_step_us
+baseline,normal,20,2,0,6,,8,,2,0,1000,167.35,33.3,145.05
+baseline,failed_entry,27,2,0,6,8,15,7,3,0,1000,306.15,127.5,145.3
+early,normal,14,2,0,1,,2,,1,0,1000,145.1,122.6,134.1
+early,failed_entry,21,2,0,1,2,9,7,2,0,1000,286.5,129.5,132.0
+early_retry,normal,14,2,0,1,,2,,1,0,1000,142.7,121.7,132.45
+early_retry,failed_entry,15,2,0,1,2,3,1,1,1,1000,141.45,116.3,130.3

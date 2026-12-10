@@ -6,6 +6,37 @@
 
 namespace dmf {
 
+void Router::clearPairPlan() {
+    pair_plan_.clear();
+    pair_step_issued_ = false;
+    retrying_pair_step_ = false;
+}
+
+void Router::applyPairFeedback(const DropletPositions& observed) {
+    if (!pair_step_issued_) return;
+    pair_step_issued_ = false;
+    const auto failed = std::any_of(pending_.begin(), pending_.end(), [&](const MoveCommand& move) {
+        return !(observed.at(move.droplet) == move.to);
+    });
+    if (!failed) {
+        pair_plan_.pop_front();
+        retrying_pair_step_ = false;
+        return;
+    }
+
+    // When just one droplet was moving, its failure leaves both at their planned origins.
+    // A successful retry then recreates both the current and previous positions of this step.
+    const auto moving = std::count_if(pending_.begin(), pending_.end(), [](const MoveCommand& move) {
+        return !(move.from == move.to);
+    });
+    if (pair_recovery_mode_ == PairRecoveryMode::EarlyWithRetry && !retrying_pair_step_ &&
+        pair_plan_.size() > 1 && pending_.size() == 2 && moving == 1) {
+        retrying_pair_step_ = true;
+        return;
+    }
+    clearPairPlan();
+}
+
 bool Router::replayPairStep(const Occupancy& occupied, RouteDecisionTrace* trace) {
     if (pair_plan_.empty()) return false;
     const auto& step = pair_plan_.front();
@@ -14,8 +45,8 @@ bool Router::replayPairStep(const Occupancy& occupied, RouteDecisionTrace* trace
         return current != positions_.end() && current->second == move.from &&
                legal(move.to, move.droplet, occupied);
     });
-    if (!valid) {
-        pair_plan_.clear();
+    if (!valid || !geometry_.separated(step[0].to, step[1].to)) {
+        clearPairPlan();
         return false;
     }
     for (const auto& move : step) {
@@ -25,18 +56,35 @@ bool Router::replayPairStep(const Occupancy& occupied, RouteDecisionTrace* trace
             trace->from = move.from;
             trace->target = tasks_.at(move.droplet).target;
             trace->chosen = move.to;
-            trace->action = "pair_recovery";
+            trace->action = retrying_pair_step_ ? "pair_retry" : "pair_recovery";
             trace->layout_version = field_snapshot_->version;
         }
     }
-    pair_plan_.pop_front();
-    return !pending_.empty();
+    if (pending_.empty()) {
+        clearPairPlan();
+        return false;
+    }
+    pair_step_issued_ = true;
+    return true;
+}
+
+bool Router::blockedByPartner(Point current, Point target, Point partner) {
+    const auto& field = fieldFor(target, 0);
+    if (field_versions_.at({index(target), 0}) != field_snapshot_->version) return false;
+    bool has_forward_move = false;
+    for (const auto next : neighbors(current)) {
+        if (!contains(next) || blocked_[index(next)] ||
+            field[index(next)] >= field[index(current)]) continue;
+        if (geometry_.separated(next, partner)) return false;
+        has_forward_move = true;
+    }
+    return has_forward_move;
 }
 
 bool Router::recoverPair(const Occupancy& occupied, RouteDecisionTrace* trace) {
     if (!upcoming_blockages_.empty() || !evacuation_targets_.empty()) {
         pair_history_.clear();
-        pair_plan_.clear();
+        clearPairPlan();
         return false;
     }
     if (replayPairStep(occupied, trace)) return true;
@@ -59,10 +107,14 @@ bool Router::recoverPair(const Occupancy& occupied, RouteDecisionTrace* trace) {
     if (previous_observation == pair_history_.end()) {
         if (pair_history_.size() == history_limit) pair_history_.pop_front();
         pair_history_.push_back({start});
-        return false;
+        if (pair_recovery_mode_ == PairRecoveryMode::OnRepetition || positions_.size() != 2 ||
+            !blockedByPartner(start[0], goals[0], start[1]) ||
+            !blockedByPartner(start[1], goals[1], start[0])) return false;
+        pair_history_.back().searched = true;
+    } else {
+        if (previous_observation->searched) return false;
+        previous_observation->searched = true;
     }
-    if (previous_observation->searched) return false;
-    previous_observation->searched = true;
     ++detour_searches_;
 
     // Other droplets remain stationary during this search. Keep their historical clearance.
