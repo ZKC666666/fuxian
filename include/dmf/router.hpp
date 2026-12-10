@@ -85,6 +85,7 @@ public:
     int asyncFieldSwaps() const { return async_field_swaps_; }
     int staleFieldDecisions() const { return stale_field_decisions_; }
     int detourSearches() const { return detour_searches_; }
+    int pairSearches() const { return pair_searches_; }
     int pairRecoveryFailures() const { return pair_recovery_failures_; }
     int synchronousFieldRefreshes() const { return synchronous_field_refreshes_; }
     const std::set<int>& activationHolds() const { return activation_holds_; }
@@ -134,12 +135,15 @@ private:
     std::map<DropletId, RoutingTask> tasks_;
     std::map<DropletId, DetourState> detours_;
     using PairState = std::array<Point, 4>;  // Two current positions, then two previous positions.
+    using DropletPair = std::array<DropletId, 2>;
     struct PairObservation {
         PairState state;
         bool searched = false;
     };
     std::deque<PairObservation> pair_history_;
     std::deque<std::array<MoveCommand, 2>> pair_plan_;
+    std::map<DropletPair, std::uint64_t> pair_retry_after_;
+    std::uint64_t pair_tick_ = 0;
     bool pair_step_issued_ = false;
     bool retrying_pair_step_ = false;
     std::vector<int> upcoming_region_;
@@ -167,6 +171,7 @@ private:
     int async_field_swaps_ = 0;
     int stale_field_decisions_ = 0;
     int detour_searches_ = 0;
+    int pair_searches_ = 0;
     int pair_recovery_failures_ = 0;
     int synchronous_field_refreshes_ = 0;
 
@@ -194,9 +199,13 @@ private:
                                            const Occupancy& occupied);
     std::optional<Point> nextDetourMove(DropletId droplet, Point target,
                                          int allowed_region, const Occupancy& occupied);
-    bool recoverPair(const Occupancy& occupied, RouteDecisionTrace* trace);
-    bool blockedByPartner(Point current, Point target, Point partner);
-    bool replayPairStep(const Occupancy& occupied, RouteDecisionTrace* trace);
+    bool recoverPair(Occupancy& occupied, RouteDecisionTrace* trace);
+    DropletId forwardBlocker(DropletId droplet, const Occupancy& occupied);
+    std::optional<DropletPair> mutuallyBlockedPair(const Occupancy& occupied);
+    PairState pairState(DropletPair droplets) const;
+    bool searchPair(DropletPair droplets, const PairState& start, const Occupancy& occupied,
+                    std::size_t search_limit);
+    bool replayPairStep(Occupancy& occupied, RouteDecisionTrace* trace);
     void clearPairPlan();
     void applyPairFeedback(const DropletPositions& observed);
     std::map<int, DropletId> terminalLeaders() const;

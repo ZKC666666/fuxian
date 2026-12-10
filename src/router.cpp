@@ -289,6 +289,7 @@ void Router::refreshUnusableField(CostFieldKey key, const std::array<Point, 4>& 
 void Router::environmentChanged() {
     detours_.clear();
     pair_history_.clear();
+    pair_retry_after_.clear();
     clearPairPlan();
     open_components_.clear();
     future_components_.clear();
@@ -499,6 +500,7 @@ std::vector<RouteArrival> Router::addTasks(const std::vector<RoutingTask>& tasks
     }
     if (!tasks.empty()) {
         pair_history_.clear();
+        pair_retry_after_.clear();
         clearPairPlan();
     }
     std::vector<RouteArrival> arrived;
@@ -627,7 +629,8 @@ std::vector<MoveCommand> Router::planStep(RouteDecisionTrace* trace) {
     auto occupied = occupancy();
     refreshEvacuations(occupied);
     evacuated_last_step_.clear();
-    if (recoverPair(occupied, trace)) return pending_;
+    const bool paired = recoverPair(occupied, trace);
+    if (paired && pending_.size() == tasks_.size()) return pending_;
     const auto terminal_leaders = terminalLeaders();
     std::set<DropletId> moving;
     std::set<int> modules_with_crossings;
@@ -643,6 +646,7 @@ std::vector<MoveCommand> Router::planStep(RouteDecisionTrace* trace) {
         (void)target;
         moving.insert(droplet);
     }
+    for (const auto& command : pending_) moving.erase(command.droplet);
     for (const auto droplet : moving) {
         const auto current = positions_.at(droplet);
         const auto crossing = crossing_modules_.find(droplet);

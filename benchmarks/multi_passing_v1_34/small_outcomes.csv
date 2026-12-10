@@ -1,0 +1,13 @@
+case,seed,mode,droplets,steps,arrived,completed,fault_step,cleared_step,spacing_violations,timing_runs
+double_fault,0,baseline,4,400,0,0,0,0,0,1
+double_fault,0,early,4,35,4,1,2,0,0,1
+double_fault,0,early_retry,4,30,4,1,2,3,0,1
+double_normal,0,baseline,4,400,0,0,0,0,0,1
+double_normal,0,early,4,28,4,1,0,2,0,1
+double_normal,0,early_retry,4,28,4,1,0,2,0,1
+side_fault,0,baseline,3,31,3,1,12,19,0,1
+side_fault,0,early,3,23,3,1,2,11,0,1
+side_fault,0,early_retry,3,15,3,1,2,3,0,1
+side_normal,0,baseline,3,24,3,1,0,12,0,1
+side_normal,0,early,3,14,3,1,0,2,0,1
+side_normal,0,early_retry,3,14,3,1,0,2,0,1
