@@ -1,6 +1,10 @@
 #include "dmf/router.hpp"
 
+#include <array>
+#include <charconv>
+#include <chrono>
 #include <iostream>
+#include <stdexcept>
 #include <string_view>
 #include <vector>
 
@@ -88,9 +92,125 @@ void replay(std::string_view scenario) {
     }
 }
 
+#ifndef DMF_PASSING_BAY_ORIGINAL
+using Positions = std::array<dmf::Point, 3>;
+
+struct Sample {
+    Positions planned;
+    Positions actual;
+    long long decision_ns;
+    std::optional<dmf::ParkedYieldSearchTrace> search;
+    bool failed;
+};
+
+Positions snapshot(const dmf::DropletPositions& positions) {
+    return {positions.at(1), positions.at(2), positions.at(3)};
+}
+
+std::vector<Sample> runAutomatic(std::string_view scenario) {
+    dmf::DropletPositions positions{{1, {2, 3}}, {2, {4, 3}}, {3, c_home}};
+    dmf::Router router(7, 4, positions, 2, dmf::CostFieldMode::WaitForLatest, 1,
+                       dmf::PairRecoveryMode::EarlyWithRetry);
+    router.setBlockages(blockedCells());
+    router.addTasks({{1, 1, a_goal, 0}, {2, 2, b_goal, 0}});
+    if (scenario != "fixed") router.allowParkedYield(3);
+
+    std::vector<Sample> samples{{snapshot(positions), snapshot(positions), 0, std::nullopt, false}};
+    samples.reserve(step_limit + 1);
+    bool injected_failure = false;
+    while (router.hasTasks() && samples.size() <= step_limit) {
+        const auto began = std::chrono::steady_clock::now();
+        const auto commands = router.planStep();
+        const auto decision_ns = std::chrono::duration_cast<std::chrono::nanoseconds>(
+            std::chrono::steady_clock::now() - began).count();
+        auto planned = snapshot(positions);
+        std::vector<dmf::MoveFeedback> feedback;
+        bool failed = false;
+        for (const auto& move : commands) {
+            planned.at(move.droplet - 1) = move.to;
+            const bool fail_this_move = scenario == "return_fault" && !injected_failure &&
+                move.droplet == 3 && move.from == c_refuge && move.to == dmf::Point{5, 1};
+            feedback.push_back({move.droplet, fail_this_move ? move.from : move.to});
+            failed = failed || fail_this_move;
+        }
+        injected_failure = injected_failure || failed;
+        for (const auto& arrival : router.applyFeedback(feedback)) {
+            if (arrival.droplet == 3) throw std::logic_error("temporary yield reported a task arrival");
+        }
+        samples.push_back({planned, snapshot(positions), decision_ns, router.parkedYieldSearch(), failed});
+    }
+    if (scenario == "return_fault" && !injected_failure) {
+        throw std::logic_error("designated return fault did not occur");
+    }
+    return samples;
+}
+
+void writeSample(int repeat, std::string_view scenario, std::size_t step, const Sample& sample) {
+    std::cout << repeat << ',' << scenario << ',' << step;
+    for (const auto point : sample.actual) std::cout << ',' << point.x << ',' << point.y;
+    for (const auto point : sample.planned) std::cout << ',' << point.x << ',' << point.y;
+    std::cout << ',' << sample.failed << ',' << sample.decision_ns << ',';
+    if (sample.search) {
+        const auto& search = *sample.search;
+        std::cout << search.parked << ',' << search.blocked << ',' << search.candidate.x << ','
+                  << search.candidate.y << ',' << search.states << ',' << search.nanoseconds << ','
+                  << search.outcome;
+    } else {
+        std::cout << ",,,,,,";
+    }
+    std::cout << '\n';
+}
+
+void runAutomaticExperiment(int repeats, bool include_fault) {
+    std::cout << "repeat,scenario,step,a_x,a_y,b_x,b_y,c_x,c_y,"
+                 "a_plan_x,a_plan_y,b_plan_x,b_plan_y,c_plan_x,c_plan_y,failed,decision_ns,"
+                 "parked,blocked,candidate_x,candidate_y,states,search_ns,outcome\n";
+    for (int repeat = 0; repeat < repeats; ++repeat) {
+        for (int index = 0; index < 2; ++index) {
+            const auto scenario = (repeat + index) % 2 == 0 ? "automatic" : "fixed";
+            const auto samples = runAutomatic(scenario);
+            for (std::size_t step = 0; step < samples.size(); ++step) {
+                writeSample(repeat, scenario, step, samples[step]);
+            }
+        }
+    }
+    if (include_fault) {
+        const auto samples = runAutomatic("return_fault");
+        for (std::size_t step = 0; step < samples.size(); ++step) {
+            writeSample(0, "return_fault", step, samples[step]);
+        }
+    }
+}
+#endif
+
 }  // namespace
 
-int main() {
+int main(int argc, char** argv) {
+#ifndef DMF_PASSING_BAY_ORIGINAL
+    try {
+        if (argc == 2 && std::string_view(argv[1]) == "--automatic") {
+            runAutomaticExperiment(1, true);
+            return std::cout ? 0 : 1;
+        }
+        if (argc == 3 && std::string_view(argv[1]) == "--timings") {
+            const std::string_view argument = argv[2];
+            int repeats = 0;
+            const auto parsed = std::from_chars(argument.data(), argument.data() + argument.size(), repeats);
+            if (parsed.ec != std::errc{} || parsed.ptr != argument.data() + argument.size() || repeats < 1) {
+                throw std::invalid_argument("repetitions must be a positive integer");
+            }
+            runAutomaticExperiment(repeats, false);
+            return std::cout ? 0 : 1;
+        }
+        if (argc != 1) throw std::invalid_argument("usage: shared bay diagnosis [--automatic | --timings N]");
+    } catch (const std::exception& error) {
+        std::cerr << error.what() << '\n';
+        return 1;
+    }
+#else
+    (void)argc;
+    (void)argv;
+#endif
     std::cout << "router,scenario,step,a_x,a_y,b_x,b_y,c_x,c_y,c_task,b_action,pair_failures,b_candidates\n";
     replay("parked");
     replay("guided");

@@ -57,6 +57,15 @@ struct RouteDecisionTrace {
     std::vector<RouteCandidateTrace> candidates{};
 };
 
+struct ParkedYieldSearchTrace {
+    DropletId parked;
+    DropletId blocked;
+    Point candidate;
+    std::size_t states = 0;
+    long long nanoseconds = 0;
+    std::string_view outcome;
+};
+
 // Cached BFS fields account for the target and its allowed upcoming module.
 class Router {
 public:
@@ -67,6 +76,8 @@ public:
            PairRecoveryMode pair_recovery = PairRecoveryMode::OnRepetition);
 
     std::vector<RouteArrival> addTasks(const std::vector<RoutingTask>& tasks);
+    void allowParkedYield(DropletId droplet);
+    const std::optional<ParkedYieldSearchTrace>& parkedYieldSearch() const { return parked_search_; }
     void setBlockages(const std::vector<VirtualModule>& modules);
     void setUpcomingBlockages(const std::vector<UpcomingBlockage>& modules);
     std::vector<MoveCommand> planStep(RouteDecisionTrace* trace = nullptr);
@@ -136,6 +147,17 @@ private:
     std::map<DropletId, DetourState> detours_;
     using PairState = std::array<Point, 4>;  // Two current positions, then two previous positions.
     using DropletPair = std::array<DropletId, 2>;
+    using YieldStep = std::array<MoveCommand, 3>;
+    struct ParkedYield {
+        std::array<DropletId, 3> droplets;
+        DropletId blocked;
+        Point candidate;
+        std::deque<YieldStep> steps{};
+        bool issued = false;
+    };
+    std::map<DropletId, Point> parked_homes_;
+    std::optional<ParkedYield> parked_yield_;
+    std::optional<ParkedYieldSearchTrace> parked_search_;
     struct PairObservation {
         PairState state;
         bool searched = false;
@@ -203,8 +225,13 @@ private:
     DropletId forwardBlocker(DropletId droplet, const Occupancy& occupied);
     std::optional<DropletPair> mutuallyBlockedPair(const Occupancy& occupied);
     PairState pairState(DropletPair droplets) const;
-    bool searchPair(DropletPair droplets, const PairState& start, const Occupancy& occupied,
-                    std::size_t search_limit);
+    bool searchPair(DropletPair droplets, const PairState& start, Occupancy& occupied,
+                    std::size_t search_limit, RouteDecisionTrace* trace);
+    DropletId parkedBlocker(Point candidate, const Occupancy& fixed) const;
+    bool planParkedYield(Occupancy& occupied);
+    bool searchParkedYield(const Occupancy& occupied);
+    bool replayParkedYield(Occupancy& occupied);
+    void applyParkedYieldFeedback(const DropletPositions& observed);
     bool replayPairStep(Occupancy& occupied, RouteDecisionTrace* trace);
     void clearPairPlan();
     void applyPairFeedback(const DropletPositions& observed);

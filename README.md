@@ -2,7 +2,25 @@
 
 本工程依据论文 [A Two-Layer Decoupled Synthesis Framework for Uncertain Biochemical Protocols on Active-Matrix Digital Microfluidic Platforms](https://doi.org/10.1109/TCAD.2026.3721419) 逐步复现。论文给出了框架和伪代码，没有公开完整实现与实验生成程序。工程使用 C++17，文档使用中文。
 
-本源码为 **v1.35 三滴共用避让区诊断**。每个正式版本都用 Git 标签保存，桌面的 `PROJECT/versions/版本号` 可独立用 Visual Studio 打开。此前的探索原型保存在 Git 标签 `v0.0-prototype`。
+本源码为 **v1.36 自动协调停驻液滴让行与归位**。每个正式版本都用 Git 标签保存，桌面的 `PROJECT/versions/版本号` 可独立用 Visual Studio 打开。此前的探索原型保存在 Git 标签 `v0.0-prototype`。
+
+## v1.36 自动协调停驻液滴让行与归位
+
+沿用 v1.35 的三滴共用避让区。初始运输任务只给 A、B，实验用 `allowParkedYield` 标记 C 可临时移动，并以 C 当前所在格作为归位目标。双滴搜索在检查候选格时定位唯一的允许移动的外部阻挡液滴。若双滴搜索耗尽可达状态，可以把该液滴加入三滴 A* 搜索，状态包含当前和上一拍的位置，搜索最多存入 4096 个状态条目。执行时逐步检查实际占用。反馈与计划不一致时清除余下动作，保留已经挪开的液滴的归位要求。
+
+| 场景 | 完成步数 | 安全间距违规 |
+|---|---:|---:|
+| v1.35 独立穷举最短解 | 17 | 0 |
+| v1.35 显式给 C 下发让行及归位任务 | 20 | 0 |
+| v1.36 自动识别和归位 | 17 | 0 |
+| v1.36 固定 C | 50 步内 A、B 均未到达 | 0 |
+| v1.36 C 首次归位动作失败 | 18 | 0 |
+
+第 1 步检测到 C 在 (4,1) 阻挡 B 进入 (4,2)。联合搜索选出的最短方案让 A 先进入避让区。第 2、3 步 C 到达 (6,1)，第 5、6 步 A 进入避让区，第 8～11 步 B 向左通过。第 13、14 步 A 从避让区返回通道。第 16、17 步三滴同时朝各自目标移动，最终 A、B 到达且 C 归位。归位失败对照中，C 第 16 步留在 (6,1)，下一拍按实际位置重新搜索，最终第 18 步完成。计划位置与实际轨迹均由独立程序逐步检查。 [轨迹](benchmarks/parked_yield_v1_36/trace.csv) · [验证结果](benchmarks/parked_yield_v1_36/verification.csv)
+
+Release 下预热后每组计时 1000 次。首次三滴搜索存入 813 个状态条目，耗时中位数为 **1264.8 μs**，P95 为 **1462.4 μs**。自动方案的决策 P95 为 **1249.5 μs**，P99 为 **1425.3 μs**，最大单步耗时为 **2270.0 μs**。17,000 个控制步中有 1000 步超过 250 μs，全部集中在第 1 步的搜索，比例为 **5.882%**。第 2 步起实测最大耗时为 **99.3 μs**。固定 C 的 50,000 步均在预算内。 [计时汇总](benchmarks/parked_yield_v1_36/timing_summary.csv)
+
+在 Visual Studio 打开 `PROJECT/versions/v1.36`，选择 Release 和 `dmf_shared_bay_diagnosis.exe`。用 `--automatic` 运行自动、固定和单次归位失败回放，用 `--timings 1000` 重复测量自动及固定对照。把回放结果交给 `benchmarks/verify_parked_yield.py 轨迹.csv --timings 计时.csv` 可以复核。
 
 ## v1.35 三滴共用避让区
 

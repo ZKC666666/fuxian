@@ -1,0 +1,4 @@
+scenario,steps,complete,spacing_violations,search_calls,first_search_step,first_search_states,failures
+automatic,17,1,0,1,1,813,0
+fixed,50,0,0,0,,,0
+return_fault,18,1,0,2,1,813,1

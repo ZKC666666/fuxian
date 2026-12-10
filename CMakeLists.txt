@@ -6,7 +6,7 @@ set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_CXX_EXTENSIONS OFF)
 
 add_library(dmf_core src/protocol.cpp src/dynamic_dag.cpp src/placement.cpp
-                     src/upper_layer.cpp src/router.cpp src/pair_recovery.cpp src/cost_field_updater.cpp
+                     src/upper_layer.cpp src/router.cpp src/pair_recovery.cpp src/parked_yield.cpp src/cost_field_updater.cpp
                      src/execution_loop.cpp src/experiment_metrics.cpp
                      src/terminal_batch_plan.cpp src/batch_plan.cpp)
 target_include_directories(dmf_core PUBLIC include)

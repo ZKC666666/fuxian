@@ -1,0 +1,3 @@
+scenario,steps,complete,spacing_violations,search_calls,first_search_step,first_search_states,failures,timing_runs,timed_steps,budget_us,over_budget_steps,over_budget_pct,decision_p95_us,decision_p99_us,decision_max_us,median_search_us,p95_search_us
+automatic,17,1,0,1,1,813,0,1000,17000,250,1000,5.882,1249.5,1425.3,2270.0,1264.8,1462.4
+fixed,50,0,0,0,,,0,1000,50000,250,0,0.0,41.0,54.1,200.8,,

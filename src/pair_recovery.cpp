@@ -124,6 +124,7 @@ Router::PairState Router::pairState(DropletPair droplets) const {
 }
 
 bool Router::recoverPair(Occupancy& occupied, RouteDecisionTrace* trace) {
+    if (parked_yield_) return planParkedYield(occupied);
     if (!upcoming_blockages_.empty() || !evacuation_targets_.empty()) {
         pair_history_.clear();
         clearPairPlan();
@@ -134,9 +135,7 @@ bool Router::recoverPair(Occupancy& occupied, RouteDecisionTrace* trace) {
         ++pair_tick_;
         if (const auto pair = mutuallyBlockedPair(occupied)) {
             constexpr std::size_t early_search_limit = 512;
-            if (searchPair(*pair, pairState(*pair), occupied, early_search_limit)) {
-                return replayPairStep(occupied, trace);
-            }
+            if (searchPair(*pair, pairState(*pair), occupied, early_search_limit, trace)) return true;
             // Give other pairs a turn before trying this pair against a changed neighborhood.
             pair_retry_after_[*pair] = pair_tick_ + 4;
             return false;
@@ -160,12 +159,11 @@ bool Router::recoverPair(Occupancy& occupied, RouteDecisionTrace* trace) {
     if (previous_observation->searched) return false;
     previous_observation->searched = true;
     constexpr std::size_t recovery_search_limit = 4096;
-    return searchPair(droplets, start, occupied, recovery_search_limit) &&
-           replayPairStep(occupied, trace);
+    return searchPair(droplets, start, occupied, recovery_search_limit, trace);
 }
 
-bool Router::searchPair(DropletPair droplets, const PairState& start, const Occupancy& occupied,
-                        std::size_t search_limit) {
+bool Router::searchPair(DropletPair droplets, const PairState& start, Occupancy& occupied,
+                        std::size_t search_limit, RouteDecisionTrace* trace) {
     const std::array<Point, 2> goals{tasks_.at(droplets[0]).target, tasks_.at(droplets[1]).target};
     ++detour_searches_;
     ++pair_searches_;
@@ -177,6 +175,7 @@ bool Router::searchPair(DropletPair droplets, const PairState& start, const Occu
         auto& old = fixed.previous[index(start[i + 2])];
         if (old == droplets[i]) old = 0;
     }
+    std::optional<ParkedYield> blocked_yield;
     const auto safeMove = [&](Point a, Point b, const PairState& state) {
         return geometry_.separated(a, b) && geometry_.separated(a, state[1]) &&
                geometry_.separated(b, state[0]) && geometry_.separated(a, state[3]) &&
@@ -186,7 +185,15 @@ bool Router::searchPair(DropletPair droplets, const PairState& start, const Occu
         const auto adjacent = neighbors(point);
         std::vector<Point> result{point};
         if (!(point == goals[i])) {
-            for (auto next : adjacent) if (legal(next, droplets[i], fixed)) result.push_back(next);
+            for (auto next : adjacent) {
+                if (legal(next, droplets[i], fixed)) {
+                    result.push_back(next);
+                } else if (!blocked_yield && !parked_homes_.empty()) {
+                    const auto parked = parkedBlocker(next, fixed);
+                    if (parked != 0) blocked_yield = ParkedYield{{droplets[0], droplets[1], parked},
+                                                               droplets[i], next};
+                }
+            }
         }
         return result;
     };
@@ -209,7 +216,7 @@ bool Router::searchPair(DropletPair droplets, const PairState& start, const Occu
                 pair_plan_.push_front({{{droplets[0], next[2], next[0]},
                                         {droplets[1], next[3], next[1]}}});
             }
-            return true;
+            return replayPairStep(occupied, trace);
         }
         const auto first = candidates(state[0], 0);
         const auto second = candidates(state[1], 1);
@@ -224,6 +231,10 @@ bool Router::searchPair(DropletPair droplets, const PairState& start, const Occu
         }
     }
     ++pair_recovery_failures_;
+    if (blocked_yield && search.size() < search_limit) {
+        parked_yield_ = std::move(blocked_yield);
+        return planParkedYield(occupied);
+    }
     return false;
 }
 
