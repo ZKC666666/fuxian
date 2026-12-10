@@ -1,6 +1,7 @@
 #pragma once
 
 #include "dmf/cost_field_updater.hpp"
+#include "dmf/pibt.hpp"
 #include "dmf/routing_task.hpp"
 
 #include <array>
@@ -37,6 +38,7 @@ using TerminalBatchPlan = std::vector<std::vector<MoveCommand>>;
 
 enum class CostFieldMode { Asynchronous, WaitForLatest };
 enum class PairRecoveryMode { OnRepetition, Early, EarlyWithRetry };
+enum class RoutingMode { CostField, Pibt };
 
 struct RouteCandidateTrace {
     Point point;
@@ -73,7 +75,8 @@ public:
            int minimum_separation = 2,
            CostFieldMode field_mode = CostFieldMode::Asynchronous,
            int droplet_side = 1,
-           PairRecoveryMode pair_recovery = PairRecoveryMode::OnRepetition);
+           PairRecoveryMode pair_recovery = PairRecoveryMode::OnRepetition,
+           RoutingMode routing_mode = RoutingMode::CostField);
 
     std::vector<RouteArrival> addTasks(const std::vector<RoutingTask>& tasks);
     void allowParkedYield(DropletId droplet);
@@ -99,6 +102,8 @@ public:
     int pairSearches() const { return pair_searches_; }
     int pairRecoveryFailures() const { return pair_recovery_failures_; }
     int synchronousFieldRefreshes() const { return synchronous_field_refreshes_; }
+    bool usedPibtLastStep() const { return used_pibt_; }
+    PibtStepStats pibtLastStep() const { return pibt_stats_; }
     const std::set<int>& activationHolds() const { return activation_holds_; }
     const std::map<DropletId, int>& crossingModules() const {
         return crossing_modules_;
@@ -141,9 +146,14 @@ private:
     DropletGeometry geometry_;
     CostFieldMode field_mode_;
     PairRecoveryMode pair_recovery_mode_;
+    RoutingMode routing_mode_;
     DropletPositions& positions_;
     DropletPositions previous_positions_;
     std::map<DropletId, RoutingTask> tasks_;
+    std::uint64_t routing_step_ = 0;
+    std::map<DropletId, std::uint64_t> pibt_task_start_;
+    bool used_pibt_ = false;
+    PibtStepStats pibt_stats_;
     std::map<DropletId, DetourState> detours_;
     using PairState = std::array<Point, 4>;  // Two current positions, then two previous positions.
     using DropletPair = std::array<DropletId, 2>;
@@ -222,6 +232,8 @@ private:
     std::optional<Point> nextDetourMove(DropletId droplet, Point target,
                                          int allowed_region, const Occupancy& occupied);
     bool recoverPair(Occupancy& occupied, RouteDecisionTrace* trace);
+    bool canPlanPibt() const;
+    void planPibt(const Occupancy& occupied, RouteDecisionTrace* trace);
     DropletId forwardBlocker(DropletId droplet, const Occupancy& occupied);
     std::optional<DropletPair> mutuallyBlockedPair(const Occupancy& occupied);
     PairState pairState(DropletPair droplets) const;

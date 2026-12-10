@@ -1,0 +1,11 @@
+router,scenario,complete,steps,spacing_violations,failure_step,inheritances,backtracks,final
+v1.36,two_normal,1,14,0,,,,"(6,2) (0,2)"
+v1.36,two_fault,1,15,0,2,,,"(6,2) (0,2)"
+v1.36,three_fixed,0,50,0,,,,"(2,3) (4,3) (4,1)"
+v1.36,three_automatic,1,17,0,,,,"(6,3) (0,3) (4,1)"
+v1.36,three_guided,1,20,0,,,,"(6,3) (0,3) (4,1)"
+v1.37_pibt,two_normal,0,50,0,,0,0,"(2,2) (4,2)"
+v1.37_pibt,two_fault,0,50,0,,0,0,"(2,2) (4,2)"
+v1.37_pibt,three_fixed,0,50,0,,0,0,"(2,3) (4,3) (4,1)"
+v1.37_pibt,three_automatic,0,50,0,,0,0,"(2,3) (4,3) (4,1)"
+v1.37_pibt,three_guided,0,50,0,,0,0,"(2,3) (4,3) (6,1)"

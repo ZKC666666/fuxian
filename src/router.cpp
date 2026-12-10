@@ -42,9 +42,9 @@ bool Router::DetourState::observeCycle(Point current) {
 
 Router::Router(int width, int height, DropletPositions& positions,
                int minimum_separation, CostFieldMode field_mode, int droplet_side,
-               PairRecoveryMode pair_recovery)
+               PairRecoveryMode pair_recovery, RoutingMode routing_mode)
     : width_(width), height_(height), geometry_(droplet_side, minimum_separation),
-      field_mode_(field_mode), pair_recovery_mode_(pair_recovery),
+      field_mode_(field_mode), pair_recovery_mode_(pair_recovery), routing_mode_(routing_mode),
       positions_(positions), previous_positions_(positions) {
     if (!squareFits({0, 0}, droplet_side, width, height)) {
         throw std::invalid_argument("droplet footprint exceeds router dimensions");
@@ -515,6 +515,7 @@ std::vector<RouteArrival> Router::addTasks(const std::vector<RoutingTask>& tasks
         } else {
             parked_homes_.erase(task.droplet);
             tasks_.emplace(task.droplet, task);
+            if (routing_mode_ == RoutingMode::Pibt) pibt_task_start_.emplace(task.droplet, routing_step_);
         }
     }
     return arrived;
@@ -629,6 +630,8 @@ std::map<int, DropletId> Router::terminalLeaders() const {
 std::vector<MoveCommand> Router::planStep(RouteDecisionTrace* trace) {
     if (!pending_.empty()) throw std::logic_error("movement feedback is still pending");
     if (trace) *trace = RouteDecisionTrace{trace->droplet};
+    used_pibt_ = false;
+    pibt_stats_ = {};
     parked_search_.reset();
     if (field_mode_ == CostFieldMode::WaitForLatest) waitForCostFieldUpdates();
     prepareUpcomingCrossings();
@@ -636,6 +639,13 @@ std::vector<MoveCommand> Router::planStep(RouteDecisionTrace* trace) {
     auto occupied = occupancy();
     refreshEvacuations(occupied);
     evacuated_last_step_.clear();
+    if (routing_mode_ == RoutingMode::Pibt) {
+        ++routing_step_;
+        if (canPlanPibt()) {
+            planPibt(occupied, trace);
+            return pending_;
+        }
+    }
     const bool paired = recoverPair(occupied, trace);
     if (paired && !parked_yield_ && pending_.size() == tasks_.size()) return pending_;
     const auto terminal_leaders = terminalLeaders();
@@ -864,6 +874,7 @@ std::vector<RouteArrival> Router::applyFeedback(
             const auto target = task->second.target;
             arrived.push_back({task->second.operation, command.droplet});
             tasks_.erase(task);
+            if (routing_mode_ == RoutingMode::Pibt) pibt_task_start_.erase(command.droplet);
             detours_.erase(command.droplet);
             discardUnusedFields(target);
         }

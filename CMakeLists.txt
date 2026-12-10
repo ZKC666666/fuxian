@@ -6,7 +6,8 @@ set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_CXX_EXTENSIONS OFF)
 
 add_library(dmf_core src/protocol.cpp src/dynamic_dag.cpp src/placement.cpp
-                     src/upper_layer.cpp src/router.cpp src/pair_recovery.cpp src/parked_yield.cpp src/cost_field_updater.cpp
+                     src/upper_layer.cpp src/router.cpp src/pair_recovery.cpp src/parked_yield.cpp
+                     src/pibt.cpp src/pibt_router.cpp src/cost_field_updater.cpp
                      src/execution_loop.cpp src/experiment_metrics.cpp
                      src/terminal_batch_plan.cpp src/batch_plan.cpp)
 target_include_directories(dmf_core PUBLIC include)
@@ -42,6 +43,9 @@ target_link_libraries(dmf_placement_tests PRIVATE dmf_core)
 
 add_executable(dmf_router_tests tests/router_tests.cpp)
 target_link_libraries(dmf_router_tests PRIVATE dmf_core)
+
+add_executable(dmf_pibt_tests tests/pibt_tests.cpp)
+target_link_libraries(dmf_pibt_tests PRIVATE dmf_core)
 
 add_executable(dmf_execution_tests tests/execution_tests.cpp)
 target_link_libraries(dmf_execution_tests PRIVATE dmf_core)
@@ -85,6 +89,9 @@ target_link_libraries(dmf_multi_passing_experiment PRIVATE dmf_core)
 add_executable(dmf_shared_bay_diagnosis benchmarks/shared_bay_diagnosis.cpp)
 target_link_libraries(dmf_shared_bay_diagnosis PRIVATE dmf_core)
 
+add_executable(dmf_pibt_experiment benchmarks/pibt_experiment.cpp)
+target_link_libraries(dmf_pibt_experiment PRIVATE dmf_core)
+
 add_executable(dmf_router_benchmark benchmarks/router_benchmark.cpp benchmarks/router_workload.cpp)
 target_link_libraries(dmf_router_benchmark PRIVATE dmf_core)
 target_compile_definitions(dmf_router_benchmark PRIVATE
@@ -93,13 +100,13 @@ target_compile_definitions(dmf_router_benchmark PRIVATE
 
 foreach(target dmf_core am_dmf dmf_parallel_experiments
                dmf_paper_parallel_experiments dmf_paper_table_ii dmf_custom_route dmf_runtime_tests
-               dmf_placement_tests dmf_router_tests dmf_execution_tests
+               dmf_placement_tests dmf_router_tests dmf_pibt_tests dmf_execution_tests
                dmf_protocol_execution_tests dmf_evacuation_tests
                dmf_async_cost_field_tests dmf_crossing_tests
                dmf_full_protocol_tests dmf_parallel_branch_tests
                dmf_experiment_metrics_tests dmf_paper_parallel_case_tests
                dmf_field_benchmark dmf_router_benchmark dmf_passing_bay_experiment dmf_multi_passing_experiment
-               dmf_shared_bay_diagnosis)
+               dmf_shared_bay_diagnosis dmf_pibt_experiment)
   if(MSVC)
     target_compile_options(${target} PRIVATE /W4 /permissive- /EHsc)
   else()
@@ -111,6 +118,7 @@ enable_testing()
 add_test(NAME runtime_tests COMMAND dmf_runtime_tests)
 add_test(NAME placement_tests COMMAND dmf_placement_tests)
 add_test(NAME router_tests COMMAND dmf_router_tests)
+add_test(NAME pibt_tests COMMAND dmf_pibt_tests)
 add_test(NAME passing_bay_retry_limit COMMAND dmf_passing_bay_experiment --self-check)
 add_test(NAME router_benchmark_self_check COMMAND dmf_router_benchmark --self-check)
 add_test(NAME router_benchmark_table_v COMMAND dmf_router_benchmark
