@@ -2,7 +2,22 @@
 
 本工程依据论文 [A Two-Layer Decoupled Synthesis Framework for Uncertain Biochemical Protocols on Active-Matrix Digital Microfluidic Platforms](https://doi.org/10.1109/TCAD.2026.3721419) 逐步复现。论文给出了框架和伪代码，没有公开完整实现与实验生成程序。工程使用 C++17，文档使用中文。
 
-本源码为 **v1.34 多液滴环境中的局部会车验证**。每个正式版本都用 Git 标签保存，桌面的 `PROJECT/versions/版本号` 可独立用 Visual Studio 打开。此前的探索原型保存在 Git 标签 `v0.0-prototype`。
+本源码为 **v1.35 三滴共用避让区诊断**。每个正式版本都用 Git 标签保存，桌面的 `PROJECT/versions/版本号` 可独立用 Visual Studio 打开。此前的探索原型保存在 Git 标签 `v0.0-prototype`。
+
+## v1.35 三滴共用避让区
+
+在 7×4 阵列的单格宽通道里，A 从 (2,3) 到 (6,3)，B 从 (4,3) 到 (0,3)。避让区入口是 (4,2)，深处是 (4,1)。C 开始时停在深处，临时避让点为 (6,1)，最终回到 (4,1)。
+
+`verify_shared_bay.py` 独立检查当前、上一拍及同步运动后的安全间距。**C 固定时无解**，完整遍历了 79 个可达状态。**C 可临时移动并返回时最短 17 步**。最短轨迹中，C 第 2 步到达 (6,1)，B 第 4 步进入避让区入口，C 在第 16、17 步与 B 的离场并行返回。 [枚举结果和最短轨迹](benchmarks/shared_bay_v1_35/independent_results.txt)
+
+| 回放方式 | v1.32 原版 | v1.34 提前搜索加重试 |
+|---|---|---|
+| C 停在原位 | 50 步内 A、B 均未到达，双滴搜索失败 2 次 | 50 步内 A、B 均未到达，双滴搜索失败 15 次 |
+| 开始时给 C 下发避让任务，A、B 到达后给 C 下发返回任务 | 20 步完成 | 20 步完成 |
+
+C 固定时，第 1 步 B 前往入口 (4,2) 就因离 C 的当前位置太近而被拒绝。A、B 随后在主通道里每两步重复一次位置。v1.34 第 1 步尝试双滴搜索，搜索期间 C 仍作为外部占用。显式给 C 下发任务后，两版的实际位置逐步一致。C 第 2 步到达临时避让点，B 第 5 步进入入口，A、B 到第 18 步均到达，C 第 19、20 步返回。相比 17 步的独立最短轨迹，B 晚一拍开始进入，实验指定的返回时机又增加两拍。四次回放的安全间距违规均为 0。 [v1.32 日志](benchmarks/shared_bay_v1_35/v1.32_trace.csv) · [v1.34 日志](benchmarks/shared_bay_v1_35/v1.34_trace.csv)
+
+在 Visual Studio 打开 `PROJECT/versions/v1.35`，选择 Release 和 `dmf_shared_bay_diagnosis.exe` 可查看 v1.34 模式的两次回放。原版通过 `benchmarks/passing_bay_original` 构建入口生成 `dmf_shared_bay_original`。将两边输出重定向到 CSV，再传给 `benchmarks/verify_shared_bay.py` 可以逐步复查。
 
 ## v1.34 多液滴环境中的局部会车
 

@@ -16,7 +16,11 @@ add_executable(dmf_multi_passing_original ../multi_passing_experiment.cpp ../rou
 target_compile_definitions(dmf_multi_passing_original PRIVATE DMF_PASSING_BAY_ORIGINAL)
 target_link_libraries(dmf_multi_passing_original PRIVATE dmf_core)
 
-foreach(target dmf_passing_bay_original dmf_multi_passing_original)
+add_executable(dmf_shared_bay_original ../shared_bay_diagnosis.cpp)
+target_compile_definitions(dmf_shared_bay_original PRIVATE DMF_PASSING_BAY_ORIGINAL)
+target_link_libraries(dmf_shared_bay_original PRIVATE dmf_core)
+
+foreach(target dmf_passing_bay_original dmf_multi_passing_original dmf_shared_bay_original)
   if(MSVC)
     target_compile_options(${target} PRIVATE /W4 /permissive- /EHsc)
   else()

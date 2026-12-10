@@ -82,6 +82,9 @@ target_link_libraries(dmf_passing_bay_experiment PRIVATE dmf_core)
 add_executable(dmf_multi_passing_experiment benchmarks/multi_passing_experiment.cpp benchmarks/router_workload.cpp)
 target_link_libraries(dmf_multi_passing_experiment PRIVATE dmf_core)
 
+add_executable(dmf_shared_bay_diagnosis benchmarks/shared_bay_diagnosis.cpp)
+target_link_libraries(dmf_shared_bay_diagnosis PRIVATE dmf_core)
+
 add_executable(dmf_router_benchmark benchmarks/router_benchmark.cpp benchmarks/router_workload.cpp)
 target_link_libraries(dmf_router_benchmark PRIVATE dmf_core)
 target_compile_definitions(dmf_router_benchmark PRIVATE
@@ -95,7 +98,8 @@ foreach(target dmf_core am_dmf dmf_parallel_experiments
                dmf_async_cost_field_tests dmf_crossing_tests
                dmf_full_protocol_tests dmf_parallel_branch_tests
                dmf_experiment_metrics_tests dmf_paper_parallel_case_tests
-               dmf_field_benchmark dmf_router_benchmark dmf_passing_bay_experiment dmf_multi_passing_experiment)
+               dmf_field_benchmark dmf_router_benchmark dmf_passing_bay_experiment dmf_multi_passing_experiment
+               dmf_shared_bay_diagnosis)
   if(MSVC)
     target_compile_options(${target} PRIVATE /W4 /permissive- /EHsc)
   else()
