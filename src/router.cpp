@@ -210,7 +210,7 @@ void Router::refreshEvacuations(const Occupancy& occupied) {
 }
 
 bool Router::hasTasks() const {
-    if (!tasks_.empty() || !evacuation_targets_.empty() || parked_yield_) return true;
+    if (!tasks_.empty() || !evacuation_targets_.empty() || parked_yield_ || cross_request_) return true;
     return std::any_of(positions_.begin(), positions_.end(), [&](const auto& entry) {
         return needsEvacuation(entry.first, entry.second);
     });
@@ -292,6 +292,11 @@ void Router::environmentChanged() {
     pair_retry_after_.clear();
     clearPairPlan();
     if (parked_yield_) parked_yield_->steps.clear();
+    if (cross_request_) {
+        cross_request_->search.reset();
+        cross_request_->steps.clear();
+    }
+    cross_blocked_.reset();
     open_components_.clear();
     future_components_.clear();
     crossing_paths_.clear();
@@ -493,6 +498,9 @@ std::vector<RouteArrival> Router::addTasks(const std::vector<RoutingTask>& tasks
     if (!pending_.empty()) throw std::logic_error("movement feedback is still pending");
     std::set<DropletId> new_droplets;
     for (const auto& task : tasks) {
+        if (cross_request_ && task.droplet == cross_request_->droplets.back()) {
+            throw std::invalid_argument("cross-step parked droplet is still yielding");
+        }
         if (parked_yield_ && task.droplet == parked_yield_->droplets.back()) {
             throw std::invalid_argument("parked droplet is still yielding");
         }
@@ -507,6 +515,11 @@ std::vector<RouteArrival> Router::addTasks(const std::vector<RoutingTask>& tasks
         pair_retry_after_.clear();
         clearPairPlan();
         if (parked_yield_) parked_yield_->steps.clear();
+        if (cross_request_) {
+            cross_request_->search.reset();
+            cross_request_->steps.clear();
+        }
+        cross_blocked_.reset();
     }
     std::vector<RouteArrival> arrived;
     for (const auto& task : tasks) {
@@ -515,7 +528,15 @@ std::vector<RouteArrival> Router::addTasks(const std::vector<RoutingTask>& tasks
         } else {
             parked_homes_.erase(task.droplet);
             tasks_.emplace(task.droplet, task);
-            if (routing_mode_ == RoutingMode::Pibt) pibt_task_start_.emplace(task.droplet, routing_step_);
+            if (routing_mode_ != RoutingMode::CostField) pibt_task_start_.emplace(task.droplet, routing_step_);
+            if (cross_request_) {
+                for (std::size_t i = 0; i < 2; ++i) {
+                    if (cross_request_->droplets[i] == task.droplet) {
+                        cross_request_->goals[i] = task.target;
+                        cross_request_->limits[i] = 0;
+                    }
+                }
+            }
         }
     }
     return arrived;
@@ -628,10 +649,13 @@ std::map<int, DropletId> Router::terminalLeaders() const {
 }
 
 std::vector<MoveCommand> Router::planStep(RouteDecisionTrace* trace) {
+    const auto cross_deadline = routing_mode_ == RoutingMode::PibtCrossStep
+        ? RouteClock::now() + std::chrono::microseconds(150) : RouteClock::time_point{};
     if (!pending_.empty()) throw std::logic_error("movement feedback is still pending");
     if (trace) *trace = RouteDecisionTrace{trace->droplet};
     used_pibt_ = false;
     pibt_stats_ = {};
+    cross_stats_ = {};
     parked_search_.reset();
     if (field_mode_ == CostFieldMode::WaitForLatest) waitForCostFieldUpdates();
     prepareUpcomingCrossings();
@@ -639,11 +663,16 @@ std::vector<MoveCommand> Router::planStep(RouteDecisionTrace* trace) {
     auto occupied = occupancy();
     refreshEvacuations(occupied);
     evacuated_last_step_.clear();
-    if (routing_mode_ == RoutingMode::Pibt) {
+    if (routing_mode_ != RoutingMode::CostField) {
         ++routing_step_;
         if (canPlanPibt()) {
+            if (routing_mode_ == RoutingMode::PibtCrossStep) planCrossStep(occupied, cross_deadline);
             planPibt(occupied, trace);
             return pending_;
+        }
+        if (cross_request_) {
+            cross_request_->search.reset();
+            cross_request_->steps.clear();
         }
     }
     const bool paired = recoverPair(occupied, trace);
@@ -846,6 +875,7 @@ std::vector<RouteArrival> Router::applyFeedback(
 
     applyPairFeedback(observed);
     applyParkedYieldFeedback(observed);
+    applyCrossFeedback(observed);
     previous_positions_ = positions_;
     std::vector<RouteArrival> arrived;
     for (const auto& command : pending_) {
@@ -874,7 +904,7 @@ std::vector<RouteArrival> Router::applyFeedback(
             const auto target = task->second.target;
             arrived.push_back({task->second.operation, command.droplet});
             tasks_.erase(task);
-            if (routing_mode_ == RoutingMode::Pibt) pibt_task_start_.erase(command.droplet);
+            if (routing_mode_ != RoutingMode::CostField) pibt_task_start_.erase(command.droplet);
             detours_.erase(command.droplet);
             discardUnusedFields(target);
         }

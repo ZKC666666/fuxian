@@ -36,7 +36,7 @@ constexpr int step_limit = 50;
 #ifdef DMF_PIBT_REFERENCE
 constexpr std::string_view version = "v1.36";
 #else
-constexpr std::string_view version = "v1.37_pibt";
+constexpr std::string_view version = "v1.38_cross_step";
 #endif
 
 struct Step {
@@ -48,6 +48,11 @@ struct Step {
     int backtracks = 0;
     std::string_view action{};
     std::string candidates{};
+    int pair_requests = 0;
+    int parked_requests = 0;
+    int expansions = 0;
+    bool search_paused = false;
+    std::string_view cross_event{};
 };
 
 std::vector<dmf::VirtualModule> blockedCells(Scenario scenario) {
@@ -88,7 +93,7 @@ std::vector<Step> replay(Scenario scenario, dmf::RouteDecisionTrace* trace) {
                        1, dmf::PairRecoveryMode::EarlyWithRetry);
 #else
     dmf::Router router(7, scenario.main_row + 1, positions, 2, dmf::CostFieldMode::WaitForLatest,
-                       1, dmf::PairRecoveryMode::EarlyWithRetry, dmf::RoutingMode::Pibt);
+                       1, dmf::PairRecoveryMode::EarlyWithRetry, dmf::RoutingMode::PibtCrossStep);
 #endif
     router.setBlockages(blockedCells(scenario));
     std::vector<dmf::RoutingTask> tasks{{1, 1, a_goal, 0}, {2, 2, b_goal, 0}};
@@ -116,6 +121,12 @@ std::vector<Step> replay(Scenario scenario, dmf::RouteDecisionTrace* trace) {
         if (!router.usedPibtLastStep()) throw std::logic_error("benchmark fell back to the cost-field router");
         record.inheritances = router.pibtLastStep().inheritances;
         record.backtracks = router.pibtLastStep().backtracks;
+        const auto& cross = router.crossStepLast();
+        record.pair_requests = cross.pair_requests;
+        record.parked_requests = cross.parked_requests;
+        record.expansions = cross.expansions;
+        record.search_paused = cross.paused;
+        record.cross_event = cross.event;
 #endif
         if (trace) {
             record.action = trace->action;
@@ -145,17 +156,20 @@ void writeRun(int repeat, Scenario scenario, const std::vector<Step>& steps) {
         for (const auto point : row.actual) std::cout << ',' << point.x << ',' << point.y;
         for (const auto point : row.planned) std::cout << ',' << point.x << ',' << point.y;
         std::cout << ',' << row.failure << ',' << row.decision_ns << ',' << row.inheritances << ','
-                  << row.backtracks << ',' << row.action << ',' << row.candidates << '\n';
+                  << row.backtracks << ',' << row.action << ',' << row.candidates << ','
+                  << row.pair_requests << ',' << row.parked_requests << ',' << row.expansions << ','
+                  << row.search_paused << ',' << row.cross_event << '\n';
     }
 }
 
-void runExperiment(int repeats, dmf::RouteDecisionTrace* trace) {
+void runExperiment(int repeats, dmf::RouteDecisionTrace* trace, std::size_t count = scenarios.size()) {
     std::cout << "router,scenario,repeat,step,a_x,a_y,b_x,b_y,c_x,c_y,"
                  "a_plan_x,a_plan_y,b_plan_x,b_plan_y,c_plan_x,c_plan_y,failed,decision_ns,"
-                 "inheritances,backtracks,b_action,b_candidates\n";
+                 "inheritances,backtracks,b_action,b_candidates,pair_requests,parked_requests,"
+                 "expansions,search_paused,cross_event\n";
     for (int repeat = 0; repeat < repeats; ++repeat) {
-        for (std::size_t i = 0; i < scenarios.size(); ++i) {
-            const auto scenario = scenarios[(i + static_cast<std::size_t>(repeat)) % scenarios.size()];
+        for (std::size_t i = 0; i < count; ++i) {
+            const auto scenario = scenarios[(i + static_cast<std::size_t>(repeat)) % count];
             writeRun(repeat, scenario, replay(scenario, trace));
         }
     }
@@ -166,6 +180,11 @@ void runExperiment(int repeats, dmf::RouteDecisionTrace* trace) {
 int main(int argc, char** argv) {
     try {
         const std::string_view verb = argc > 1 ? argv[1] : "--trace";
+        if (argc == 2 && verb == "--two") {
+            dmf::RouteDecisionTrace trace{2};
+            runExperiment(1, &trace, 2);
+            return std::cout ? 0 : 1;
+        }
         if (argc <= 2 && verb == "--trace") {
             dmf::RouteDecisionTrace trace{2};
             runExperiment(1, &trace);
@@ -181,7 +200,7 @@ int main(int argc, char** argv) {
             runExperiment(repeats, nullptr);
             return std::cout ? 0 : 1;
         }
-        throw std::invalid_argument("usage: PIBT experiment [--trace | --timings N]");
+        throw std::invalid_argument("usage: PIBT experiment [--trace | --two | --timings N]");
     } catch (const std::exception& error) {
         std::cerr << error.what() << '\n';
         return 1;

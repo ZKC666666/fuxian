@@ -21,6 +21,9 @@ void Router::planPibt(const Occupancy& occupied, RouteDecisionTrace* trace) {
     order.reserve(tasks_.size());
     for (const auto& [droplet, task] : tasks_) {
         (void)task;
+        if (std::any_of(pending_.begin(), pending_.end(), [&](const MoveCommand& move) {
+                return move.droplet == droplet;
+            })) continue;
         order.push_back(droplet);
     }
     std::sort(order.begin(), order.end(), [&](DropletId left, DropletId right) {

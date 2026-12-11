@@ -1,6 +1,7 @@
 import argparse
 import csv
 import math
+import statistics
 import sys
 from collections import defaultdict
 from itertools import combinations, groupby
@@ -68,12 +69,18 @@ def audit(case: Case, rows: list[Row]) -> dict[str, str | int]:
             failures.append(step)
         elif actual != planned:
             raise ValueError(f"{case}: observed movement diverged")
+        if case[1] == "three_fixed" and actual[2] != start[2]:
+            raise ValueError(f"{case}: fixed C moved")
         previous, before = before, actual
     return {
         "router": case[0], "scenario": case[1], "complete": int(before == goal),
         "steps": len(rows) - 1, "spacing_violations": 0, "failure_step": failures[0] if failures else "",
         "inheritances": sum(int(row["inheritances"]) for row in rows) if case[0] != "v1.36" else "",
         "backtracks": sum(int(row["backtracks"]) for row in rows) if case[0] != "v1.36" else "",
+        "pair_requests": sum(int(row.get("pair_requests", 0)) for row in rows),
+        "parked_requests": sum(int(row.get("parked_requests", 0)) for row in rows),
+        "search_pauses": sum(int(row.get("search_paused", 0)) for row in rows),
+        "search_expansions": sum(int(row.get("expansions", 0)) for row in rows),
         "final": " ".join(f"({x},{y})" for x, y in before),
     }
 
@@ -87,36 +94,71 @@ def signature(rows: list[Row]):
 
 def timing_columns(paths: list[Path], traces: dict[Case, list[Row]], budget_us: int):
     verified = {case: signature(rows) for case, rows in traces.items()}
+    outcomes = {case: audit(case, rows)["complete"] for case, rows in traces.items()}
     samples = defaultdict(list)
     repeats = defaultdict(int)
+    completions = defaultdict(list)
+    search_samples = defaultdict(list)
+    ordinary_samples = defaultdict(list)
     for path in paths:
         for case, rows in read_runs(path):
-            if signature(rows) != verified[case]:
+            if case[0] == "v1.38_cross_step":
+                result = audit(case, rows)
+                if result["complete"]:
+                    completions[case].append(result["steps"])
+                for row in rows[1:]:
+                    samples_by_type = search_samples if row["cross_event"] in {
+                        "found", "search_wait", "exhausted", "state_limit", "parked_request"
+                    } else ordinary_samples
+                    samples_by_type[case].append(int(row["decision_ns"]))
+            elif signature(rows) != verified[case]:
                 raise ValueError(f"{case}: repeated run differs from the verified trace")
+            elif outcomes[case]:
+                completions[case].append(len(rows) - 1)
             samples[case].extend(int(row["decision_ns"]) for row in rows[1:])
             repeats[case] += 1
     for case, measurements in samples.items():
         measurements.sort()
         over = sum(time > 1000 * budget_us for time in measurements)
+        completed = completions[case]
+        search = sorted(search_samples[case])
+        ordinary = sorted(ordinary_samples[case])
+        def segment_metrics(segment: list[int], name: str) -> dict:
+            if not segment:
+                return {f"{name}_{label}": "" for label in ("p95_us", "p99_us", "max_us", "over_pct")}
+            return {
+                f"{name}_p95_us": segment[math.ceil(0.95 * len(segment)) - 1] / 1000,
+                f"{name}_p99_us": segment[math.ceil(0.99 * len(segment)) - 1] / 1000,
+                f"{name}_max_us": max(segment) / 1000,
+                f"{name}_over_pct": round(100 * sum(time > 1000 * budget_us for time in segment) /
+                                           len(segment), 3),
+            }
         yield case, {
             "repeats": repeats[case], "timed_steps": len(measurements), "budget_us": budget_us,
             "p95_us": measurements[math.ceil(0.95 * len(measurements)) - 1] / 1000,
             "p99_us": measurements[math.ceil(0.99 * len(measurements)) - 1] / 1000,
             "max_us": max(measurements) / 1000,
             "over_budget_steps": over, "over_budget_pct": round(100 * over / len(measurements), 3),
+            "completed_runs": len(completed),
+            "median_completed_steps": statistics.median(completed) if completed else "",
+            "min_completed_steps": min(completed, default=""), "max_completed_steps": max(completed, default=""),
+            **segment_metrics(search, "search"),
+            **segment_metrics(ordinary, "ordinary"),
         }
 
 
 def main() -> None:
     parser = argparse.ArgumentParser(description="Audit PIBT and v1.36 comparison traces")
-    parser.add_argument("traces", type=Path, nargs=2)
+    parser.add_argument("traces", type=Path, nargs="+")
     parser.add_argument("--timings", type=Path, nargs="+")
     parser.add_argument("--budget-us", type=int, default=250)
     args = parser.parse_args()
     traces = dict(run for path in args.traces for run in read_runs(path))
     summaries = {case: audit(case, rows) for case, rows in traces.items()}
-    if len(summaries) != 10:
-        raise ValueError("expected two routers with the same five scenarios")
+    scenarios = {case[1] for case in traces}
+    routers = {case[0] for case in traces}
+    if len(summaries) != len(scenarios) * len(routers):
+        raise ValueError("expected each router to use the same scenarios")
     if args.timings:
         metrics = dict(timing_columns(args.timings, traces, args.budget_us))
         for case, summary in summaries.items():

@@ -5,11 +5,14 @@
 #include "dmf/routing_task.hpp"
 
 #include <array>
+#include <chrono>
 #include <cstdint>
 #include <deque>
+#include <functional>
 #include <map>
 #include <memory>
 #include <optional>
+#include <queue>
 #include <set>
 #include <string_view>
 #include <tuple>
@@ -38,7 +41,7 @@ using TerminalBatchPlan = std::vector<std::vector<MoveCommand>>;
 
 enum class CostFieldMode { Asynchronous, WaitForLatest };
 enum class PairRecoveryMode { OnRepetition, Early, EarlyWithRetry };
-enum class RoutingMode { CostField, Pibt };
+enum class RoutingMode { CostField, Pibt, PibtCrossStep };
 
 struct RouteCandidateTrace {
     Point point;
@@ -66,6 +69,14 @@ struct ParkedYieldSearchTrace {
     std::size_t states = 0;
     long long nanoseconds = 0;
     std::string_view outcome;
+};
+
+struct CrossStepStats {
+    int pair_requests = 0;
+    int parked_requests = 0;
+    int expansions = 0;
+    bool paused = false;
+    std::string_view event{};
 };
 
 // Cached BFS fields account for the target and its allowed upcoming module.
@@ -104,6 +115,7 @@ public:
     int synchronousFieldRefreshes() const { return synchronous_field_refreshes_; }
     bool usedPibtLastStep() const { return used_pibt_; }
     PibtStepStats pibtLastStep() const { return pibt_stats_; }
+    const CrossStepStats& crossStepLast() const { return cross_stats_; }
     const std::set<int>& activationHolds() const { return activation_holds_; }
     const std::map<DropletId, int>& crossingModules() const {
         return crossing_modules_;
@@ -158,6 +170,41 @@ private:
     using PairState = std::array<Point, 4>;  // Two current positions, then two previous positions.
     using DropletPair = std::array<DropletId, 2>;
     using YieldStep = std::array<MoveCommand, 3>;
+    using RouteClock = std::chrono::steady_clock;
+    using LocalPositions = std::array<Point, 3>;
+    using LocalKey = std::array<int, 6>;
+    struct CrossSnapshot {
+        DropletPositions current;
+        DropletPositions previous;
+        std::uint64_t layout;
+    };
+    struct CrossNode {
+        LocalPositions current;
+        LocalPositions previous;
+        int elapsed;
+        std::size_t parent;
+    };
+    struct CrossSearch {
+        using Priority = std::tuple<int, int, std::size_t>;
+        CrossSnapshot snapshot;
+        Occupancy fixed;
+        std::vector<CrossNode> nodes;
+        std::map<LocalKey, int> best;
+        std::priority_queue<Priority, std::vector<Priority>, std::greater<Priority>> frontier;
+        DropletId parked_candidate = 0;
+        bool clipped = false;
+    };
+    struct CrossRequest {
+        std::array<DropletId, 3> droplets;
+        LocalPositions goals;
+        std::array<int, 3> limits;
+        std::optional<CrossSearch> search{};
+        std::deque<YieldStep> steps{};
+        bool issued = false;
+    };
+    std::optional<CrossRequest> cross_request_;
+    std::optional<CrossSnapshot> cross_blocked_;
+    CrossStepStats cross_stats_;
     struct ParkedYield {
         std::array<DropletId, 3> droplets;
         DropletId blocked;
@@ -234,6 +281,13 @@ private:
     bool recoverPair(Occupancy& occupied, RouteDecisionTrace* trace);
     bool canPlanPibt() const;
     void planPibt(const Occupancy& occupied, RouteDecisionTrace* trace);
+    void planCrossStep(Occupancy& occupied, RouteClock::time_point deadline);
+    bool matchesCrossSnapshot(const CrossSnapshot& snapshot) const;
+    void startCrossSearch(const Occupancy& occupied);
+    void advanceCrossSearch(RouteClock::time_point deadline);
+    bool replayCrossStep(Occupancy& occupied);
+    void holdCrossParticipants(Occupancy& occupied);
+    void applyCrossFeedback(const DropletPositions& observed);
     DropletId forwardBlocker(DropletId droplet, const Occupancy& occupied);
     std::optional<DropletPair> mutuallyBlockedPair(const Occupancy& occupied);
     PairState pairState(DropletPair droplets) const;
