@@ -1,0 +1,76 @@
+cmake_minimum_required(VERSION 3.16)
+project(protocol_delay_pilot LANGUAGES CXX)
+set(CMAKE_CXX_STANDARD 17)
+set(CMAKE_CXX_STANDARD_REQUIRED ON)
+
+# Instrument private copies; never edit the archived sources.
+set(snapshot "${CMAKE_CURRENT_SOURCE_DIR}/../../versions/v1.38")
+add_subdirectory("${snapshot}" snapshot EXCLUDE_FROM_ALL)
+set(router "${snapshot}/src/router.cpp")
+set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS "${router}")
+file(READ "${router}" source)
+set(anchor "            const int cost = clearing_approach ? -clearance : field_cost;")
+string(FIND "${source}" "${anchor}" offset)
+if(offset EQUAL -1)
+  message(FATAL_ERROR "v1.38 legal-candidate selection point has changed")
+endif()
+string(REPLACE "${anchor}" "            if (delay_pilot::wantsRetry(droplet, current, candidate)) {
+                chosen = candidate;
+                break;
+            }
+${anchor}" source "${source}")
+set(witness_anchor "        const auto leader = terminal_leaders.find(index(target));")
+string(FIND "${source}" "${witness_anchor}" offset)
+if(offset EQUAL -1)
+  message(FATAL_ERROR "v1.38 module-target routing point has changed")
+endif()
+string(REPLACE "${witness_anchor}" "        if (delay_pilot::witness) {
+            const Point next = delay_pilot::witness->at(droplet);
+            if (evacuating || allowed_module != 9 || tasks_.at(droplet).module_id != 9 ||
+                !legal(next, droplet, occupied) || upcomingBlocks(next, allowed_region) ||
+                std::abs(next.x-current.x) + std::abs(next.y-current.y) > 1) {
+                throw std::logic_error(\"unsafe or unexpected case46 witness command\");
+            }
+            occupied.planned[index(next)] = droplet;
+            pending_.push_back({droplet, current, next});
+            continue;
+        }
+${witness_anchor}" source "${source}")
+file(WRITE "${CMAKE_CURRENT_BINARY_DIR}/router.cpp" "#include \"retry_choice.hpp\"\n${source}")
+set(pair "${snapshot}/src/pair_recovery.cpp")
+set(loop "${snapshot}/src/execution_loop.cpp")
+set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS "${pair}" "${loop}")
+function(replace_checked name anchor replacement)
+  string(FIND "${${name}}" "${anchor}" offset)
+  if(offset EQUAL -1)
+    message(FATAL_ERROR "Missing instrumentation point: ${anchor}")
+  endif()
+  string(REPLACE "${anchor}" "${replacement}" result "${${name}}")
+  set(${name} "${result}" PARENT_SCOPE)
+endfunction()
+file(READ "${pair}" pair_source)
+replace_checked(pair_source "if (!upcoming_blockages_.empty() || !evacuation_targets_.empty())"
+  "if (!evacuation_targets_.empty() || (!upcoming_blockages_.empty() &&
+        !(delay_pilot::allowOwners && blockage_signature_.empty() && crossing_modules_.empty() &&
+          delay_pilot::ownReservation(upcoming_blockages_, positions_, tasks_, pair_plan_))))")
+replace_checked(pair_source "++pair_recovery_failures_;"
+  "if (search.size() == search_limit) ++delay_pilot::limitHits;
+    ++pair_recovery_failures_;")
+file(WRITE "${CMAKE_CURRENT_BINARY_DIR}/pair_recovery.cpp" "#include \"owner_probe.hpp\"\n${pair_source}")
+file(READ "${loop}" loop_source)
+replace_checked(loop_source "report.routing_microseconds = elapsedMicroseconds(routing_start);"
+  "delay_pilot::routingNs = std::chrono::duration_cast<std::chrono::nanoseconds>(Clock::now() - routing_start).count();
+            report.routing_microseconds = delay_pilot::routingNs / 1000;")
+file(WRITE "${CMAKE_CURRENT_BINARY_DIR}/execution_loop.cpp" "#include \"owner_probe.hpp\"\n${loop_source}")
+get_target_property(core_sources dmf_core SOURCES)
+list(REMOVE_ITEM core_sources src/router.cpp src/pair_recovery.cpp src/execution_loop.cpp)
+list(TRANSFORM core_sources PREPEND "${snapshot}/")
+foreach(unit router pair_recovery execution_loop)
+  list(APPEND core_sources "${CMAKE_CURRENT_BINARY_DIR}/${unit}.cpp")
+endforeach()
+set_property(TARGET dmf_core PROPERTY SOURCES "${core_sources}")
+target_include_directories(dmf_core PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}")
+
+add_executable(protocol_delay pilot.cpp "${snapshot}/src/paper_parallel_case.cpp")
+target_include_directories(protocol_delay PRIVATE "${snapshot}/src")
+target_link_libraries(protocol_delay PRIVATE dmf_core)
