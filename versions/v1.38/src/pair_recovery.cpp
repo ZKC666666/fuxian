@@ -75,12 +75,13 @@ bool Router::replayPairStep(Occupancy& occupied, RouteDecisionTrace* trace) {
 DropletId Router::forwardBlocker(DropletId droplet, const Occupancy& occupied) {
     const auto current = positions_.at(droplet);
     const auto target = tasks_.at(droplet).target;
-    const auto& field = fieldFor(target, 0);
-    if (field_versions_.at({index(target), 0}) != field_snapshot_->version) return 0;
+    const int allowed = reservedFor(droplet);
+    const auto& field = fieldFor(target, allowed);
+    if (field_versions_.at({index(target), allowed}) != field_snapshot_->version) return 0;
     DropletId common_blocker = 0;
     const int radius = geometry_.anchorSeparation() - 1;
     for (const auto next : neighbors(current)) {
-        if (!contains(next) || blocked_[index(next)] ||
+        if (!contains(next) || blocked_[index(next)] || upcomingBlocks(next, allowed) ||
             field[index(next)] >= field[index(current)]) continue;
         DropletId blocker = 0;
         for (int y = std::max(0, next.y - radius); y <= std::min(height_ - 1, next.y + radius); ++y) {

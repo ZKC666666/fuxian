@@ -6,10 +6,20 @@
 
 namespace dmf {
 
+bool Router::protocolPibt() const {
+    return routing_mode_ == RoutingMode::ProtocolPibt || routing_mode_ == RoutingMode::ProtocolSolo ||
+           routing_mode_ == RoutingMode::ProtocolCross;
+}
+
+int Router::reservedFor(DropletId id) const {
+    const auto owner = upcoming_input_owners_.find(id);
+    return owner == upcoming_input_owners_.end() ? 0 : owner->second;
+}
+
 PibtGate Router::pibtGate() const {
     if (!evacuation_targets_.empty() || !waiting_for_evacuation_.empty() ||
         !crossing_modules_.empty() || parked_yield_) return PibtGate::Special;
-    if (routing_mode_ == RoutingMode::ProtocolPibt) return PibtGate::Eligible;
+    if (protocolPibt()) return PibtGate::Eligible;
     if (!upcoming_blockages_.empty()) return PibtGate::Reserved;
     std::set<int> targets;
     for (const auto& [droplet, task] : tasks_) {
@@ -39,9 +49,8 @@ void Router::planPibt(const Occupancy& occupied, RouteDecisionTrace* trace) {
     for (const auto droplet : order) {
         const auto current = positions_.at(droplet);
         const auto target = tasks_.at(droplet).target;
-        const bool protocol = routing_mode_ == RoutingMode::ProtocolPibt;
-        const auto owner = upcoming_input_owners_.find(droplet);
-        const int allowed = protocol && owner != upcoming_input_owners_.end() ? owner->second : 0;
+        const bool protocol = protocolPibt();
+        const int allowed = protocol ? reservedFor(droplet) : 0;
         if (allowed && allowed != tasks_.at(droplet).module_id)
             throw std::logic_error("reservation does not match assigned module");
         const auto& field = fieldFor(target, allowed);
@@ -78,6 +87,13 @@ void Router::planPibt(const Occupancy& occupied, RouteDecisionTrace* trace) {
         std::stable_sort(candidates.begin(), candidates.end(), [&](PibtCandidate left, PibtCandidate right) {
             return field[index(left.destination)] < field[index(right.destination)];
         });
+        if (routing_mode_ == RoutingMode::ProtocolSolo) {
+            const auto detour = nextDetourMove(droplet, target, allowed, occupied);
+            if (!detour) continue;
+            const auto best = std::find_if(candidates.begin(), candidates.end(),
+                [&](const auto& c) { return c.destination == *detour; });
+            if (best != candidates.end()) std::rotate(candidates.begin(), best, best + 1);
+        }
     }
 
     const auto assigned = assignPibtStep(agents, geometry_);

@@ -303,6 +303,10 @@ void probeOwners(std::ostream& out, int groups, int pct, int seed, bool focus) {
 
 int main(int argc, char** argv) {
     try {
+        if (argc == 4 && std::string(argv[1]) == "--compare-routing") {
+            compareProtocol(argv[2], std::stoi(argv[3]), true);
+            return 0;
+        }
         if (argc == 4 && std::string(argv[1]) == "--protocol-pibt") {
             compareProtocol(argv[2], std::stoi(argv[3]));
             return 0;

@@ -459,7 +459,10 @@ std::optional<Point> Router::nextDetourMove(DropletId droplet, Point target,
     }
 
     const auto current = positions_.at(droplet);
-    if (!detour.observeCycle(current) || !allowed(target)) return std::nullopt;
+    const bool stalled = routing_mode_ == RoutingMode::ProtocolSolo && detour.stationary >= 4;
+    if (!detour.observeCycle(current) && !stalled) return std::nullopt;
+    detour.stationary = 0;
+    if (!allowed(target)) return std::nullopt;
 
     // Search for this droplet only, with all other positions held at this snapshot.
     ++detour_searches_;
@@ -649,10 +652,12 @@ std::map<int, DropletId> Router::terminalLeaders() const {
 }
 
 std::vector<MoveCommand> Router::planStep(RouteDecisionTrace* trace) {
-    const auto cross_deadline = routing_mode_ == RoutingMode::PibtCrossStep
+    const bool cross = routing_mode_ == RoutingMode::PibtCrossStep || routing_mode_ == RoutingMode::ProtocolCross;
+    const auto cross_deadline = cross
         ? RouteClock::now() + std::chrono::microseconds(150) : RouteClock::time_point{};
     if (!pending_.empty()) throw std::logic_error("movement feedback is still pending");
     if (trace) *trace = RouteDecisionTrace{trace->droplet};
+    const bool was_pibt = used_pibt_;
     used_pibt_ = false;
     pibt_stats_ = {};
     cross_stats_ = {};
@@ -667,11 +672,13 @@ std::vector<MoveCommand> Router::planStep(RouteDecisionTrace* trace) {
         ++routing_step_;
         pibt_gate_ = pibtGate();
         if (pibt_gate_ == PibtGate::Eligible) {
-            if (routing_mode_ == RoutingMode::PibtCrossStep) planCrossStep(occupied, cross_deadline);
+            if (!was_pibt && routing_mode_ == RoutingMode::ProtocolSolo) detours_.clear();
+            if (cross) planCrossStep(occupied, cross_deadline);
             planPibt(occupied, trace);
             return pending_;
         }
-        if (cross_request_) {
+        if (routing_mode_ == RoutingMode::ProtocolCross) cross_request_.reset();
+        else if (cross_request_) {
             cross_request_->search.reset();
             cross_request_->steps.clear();
         }
@@ -887,6 +894,11 @@ std::vector<RouteArrival> Router::applyFeedback(
             path->second.second.pop_front();
         }
         positions_[command.droplet] = position;
+        if (used_pibt_ && routing_mode_ == RoutingMode::ProtocolSolo) {
+            auto& state = detours_[command.droplet];
+            state.stationary = position == command.from ? state.stationary + 1 : 0;
+            if (!state.remaining.empty() && !(position == state.remaining.back())) state.remaining.clear();
+        }
         const auto detour = detours_.find(command.droplet);
         if (detour != detours_.end() && !detour->second.remaining.empty() &&
             position == detour->second.remaining.back()) {

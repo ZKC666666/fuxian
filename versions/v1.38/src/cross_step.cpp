@@ -12,6 +12,9 @@ bool Router::matchesCrossSnapshot(const CrossSnapshot& snapshot) const {
 }
 
 void Router::planCrossStep(Occupancy& occupied, RouteClock::time_point deadline) {
+    if (routing_mode_ == RoutingMode::ProtocolCross && cross_request_ &&
+        (!tasks_.count(cross_request_->droplets[0]) || !tasks_.count(cross_request_->droplets[1])))
+        cross_request_.reset();
     if (cross_blocked_ && matchesCrossSnapshot(*cross_blocked_)) {
         cross_stats_.event = "blocked_snapshot";
         return;
@@ -26,7 +29,7 @@ void Router::planCrossStep(Occupancy& occupied, RouteClock::time_point deadline)
         const LocalPositions goals{tasks_.at(droplets[0]).target, tasks_.at(droplets[1]).target, {}};
         std::array<int, 3> limits{};
         for (std::size_t i = 0; i < droplets.size(); ++i) {
-            const auto& field = fieldFor(goals[i], 0);
+            const auto& field = fieldFor(goals[i], reservedFor(droplets[i]));
             const int opposite_cost = field[index(positions_.at(droplets[1 - i]))];
             // Return control once both have cleared the other's original blocking position.
             if (opposite_cost != std::numeric_limits<int>::max()) limits[i] = std::max(0, opposite_cost - 1);
@@ -96,7 +99,8 @@ void Router::advanceCrossSearch(RouteClock::time_point deadline) {
     auto& search = *request.search;
     std::array<const std::vector<int>*, 3> fields{};
     for (std::size_t i = 0; i < fields.size(); ++i) {
-        if (positions_.count(request.droplets[i])) fields[i] = &fieldFor(request.goals[i], 0);
+        if (positions_.count(request.droplets[i]))
+            fields[i] = &fieldFor(request.goals[i], reservedFor(request.droplets[i]));
     }
     const auto remaining = [&](const LocalPositions& positions) {
         int cost = 0;
@@ -134,6 +138,7 @@ void Router::advanceCrossSearch(RouteClock::time_point deadline) {
             bool can_advance = false;
             for (const auto next : neighbors(current)) {
                 if (!legal(next, request.droplets[i], search.fixed) ||
+                    upcomingBlocks(next, reservedFor(request.droplets[i])) ||
                     (*fields[i])[index(next)] >= (*fields[i])[index(current)]) continue;
                 auto proposed = node.current;
                 proposed[i] = next;
@@ -175,7 +180,8 @@ void Router::advanceCrossSearch(RouteClock::time_point deadline) {
             choices[i].push_back(point);
             if (!fields[i] || (i < 2 && point == request.goals[i])) continue;
             for (const auto next : neighbors(point)) {
-                if (legal(next, request.droplets[i], search.fixed)) {
+                if (legal(next, request.droplets[i], search.fixed) &&
+                    !upcomingBlocks(next, reservedFor(request.droplets[i]))) {
                     choices[i].push_back(next);
                 } else if (i < 2 && request.droplets.back() == 0 &&
                            search.parked_candidate == 0 && !parked_homes_.empty()) {
@@ -218,7 +224,8 @@ bool Router::replayCrossStep(Occupancy& occupied) {
         const auto& move = step[i];
         const auto actual = positions_.find(move.droplet);
         if (actual == positions_.end()) continue;
-        if (!(actual->second == move.from) || !legal(move.to, move.droplet, occupied)) return false;
+        if (!(actual->second == move.from) || !legal(move.to, move.droplet, occupied) ||
+            upcomingBlocks(move.to, reservedFor(move.droplet))) return false;
         for (std::size_t j = 0; j < i; ++j) {
             if (positions_.count(step[j].droplet) && !geometry_.separated(move.to, step[j].to)) return false;
         }

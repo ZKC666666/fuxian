@@ -41,7 +41,7 @@ using TerminalBatchPlan = std::vector<std::vector<MoveCommand>>;
 
 enum class CostFieldMode { Asynchronous, WaitForLatest };
 enum class PairRecoveryMode { OnRepetition, Early, EarlyWithRetry };
-enum class RoutingMode { CostField, Pibt, PibtCrossStep, ProtocolPibt };
+enum class RoutingMode { CostField, Pibt, PibtCrossStep, ProtocolPibt, ProtocolSolo, ProtocolCross };
 enum class PibtGate { Eligible, Reserved, SharedTarget, Special };
 
 struct RouteCandidateTrace {
@@ -143,6 +143,7 @@ private:
     };
 
     struct DetourState {
+        int stationary = 0;
         // Two observations of a cycle of up to four moves.
         std::array<Point, 8> history{};
         std::size_t length = 0;
@@ -283,6 +284,8 @@ private:
                                          int allowed_region, const Occupancy& occupied);
     bool recoverPair(Occupancy& occupied, RouteDecisionTrace* trace);
     PibtGate pibtGate() const;
+    bool protocolPibt() const;
+    int reservedFor(DropletId id) const;
     void planPibt(const Occupancy& occupied, RouteDecisionTrace* trace);
     void planCrossStep(Occupancy& occupied, RouteClock::time_point deadline);
     bool matchesCrossSnapshot(const CrossSnapshot& snapshot) const;

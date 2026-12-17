@@ -96,5 +96,9 @@ set_property(TARGET dmf_core PROPERTY SOURCES "${core_sources}")
 target_include_directories(dmf_core PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}")
 
 add_executable(protocol_delay pilot.cpp "${snapshot}/src/paper_parallel_case.cpp")
+set_property(SOURCE pilot.cpp APPEND PROPERTY OBJECT_DEPENDS
+    "${CMAKE_CURRENT_SOURCE_DIR}/protocol_trials.inc"
+    "${CMAKE_CURRENT_SOURCE_DIR}/bay_control.inc"
+    "${CMAKE_CURRENT_SOURCE_DIR}/protocol_audit.hpp")
 target_include_directories(protocol_delay PRIVATE "${snapshot}/src")
 target_link_libraries(protocol_delay PRIVATE dmf_core)
