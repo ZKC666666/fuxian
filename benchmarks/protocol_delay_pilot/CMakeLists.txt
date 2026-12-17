@@ -56,7 +56,29 @@ replace_checked(pair_source "if (!upcoming_blockages_.empty() || !evacuation_tar
 replace_checked(pair_source "++pair_recovery_failures_;"
   "if (search.size() == search_limit) ++delay_pilot::limitHits;
     ++pair_recovery_failures_;")
-file(WRITE "${CMAKE_CURRENT_BINARY_DIR}/pair_recovery.cpp" "#include \"owner_probe.hpp\"\n${pair_source}")
+set(dispatch "${CMAKE_CURRENT_SOURCE_DIR}/search_dispatch.inc")
+set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS "${dispatch}")
+file(READ "${dispatch}" search_dispatch)
+replace_checked(pair_source "    struct Node {" "${search_dispatch}\n    struct Node {")
+replace_checked(pair_source "    constexpr std::size_t history_limit = 32;"
+  "    if (delay_pilot::probe && delay_pilot::probe->active)
+        return searchPair(droplets, start, occupied, 4096, trace);
+    constexpr std::size_t history_limit = 32;")
+replace_checked(pair_source "    seen.insert(key(start));"
+  "    if (experiment) ++experiment->stats.stored;
+    seen.insert(key(start));")
+replace_checked(pair_source "        const auto first = candidates(state[0], 0);"
+  "        if (experiment) ++experiment->stats.expanded;
+        const auto first = candidates(state[0], 0);")
+replace_checked(pair_source "                    search.push_back({next, node});"
+  "                    if (experiment) ++experiment->stats.stored;
+                    search.push_back({next, node});")
+replace_checked(pair_source "            return replayPairStep(occupied, trace);\n        }\n        if (experiment)"
+  "            if (experiment) experiment->stats.length = static_cast<int>(pair_plan_.size());
+            return replayPairStep(occupied, trace);
+        }
+        if (experiment)")
+file(WRITE "${CMAKE_CURRENT_BINARY_DIR}/pair_recovery.cpp" "#include \"owner_probe.hpp\"\n#include \"joint_search.hpp\"\n${pair_source}")
 file(READ "${loop}" loop_source)
 replace_checked(loop_source "report.routing_microseconds = elapsedMicroseconds(routing_start);"
   "delay_pilot::routingNs = std::chrono::duration_cast<std::chrono::nanoseconds>(Clock::now() - routing_start).count();

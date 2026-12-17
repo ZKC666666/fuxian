@@ -3,6 +3,7 @@
 #include "retry_choice.hpp"
 #include "case46.hpp"
 #include "owner_probe.hpp"
+#include "joint_search.hpp"
 
 #include <algorithm>
 #include <cmath>
@@ -19,6 +20,14 @@ struct Pulse {
     std::vector<int> starts, completions;
 };
 struct Run {
+    struct Tick {
+        int step;
+        long long ns;
+        bool searched;
+        delay_pilot::Counters stats;
+        Point a, b, old_a, old_b, next_a, next_b;
+    };
+    std::vector<Tick> recovery;
     delay_pilot::Timing routing, search;
     int first_search = -1, failed_searches = 0, limit_hits = 0;
     std::vector<Pulse> pulses;
@@ -114,6 +123,16 @@ Run simulate(const paper::ParallelCase& cfg, const std::vector<std::string>& bra
             run.search.record(delay_pilot::routingNs);
         }
         delay_pilot::witness = nullptr;
+        if (delay_pilot::probe && !run.start.count(3) && before.count(3) && before.count(4) &&
+            (router.pairSearches() > searches || delay_pilot::probe->stats.length)) {
+            auto endpoint = [&](int id) {
+                for (const auto& m : report.observed) if (m.droplet == id) return m.observed;
+                return before.at(id);
+            };
+            run.recovery.push_back({step, delay_pilot::routingNs, router.pairSearches() > searches,
+                delay_pilot::probe->stats, before.at(3), before.at(4), previous.at(3), previous.at(4),
+                endpoint(3), endpoint(4)});
+        }
         if (replay) replay->record(report,positions,dag);
         if (diagnosis) diagnosis->record(report, before, previous, positions, upper, router);
         if (delay_pilot::accepted) run.retry_accepted = true;
@@ -261,10 +280,15 @@ void probeOwners(std::ostream& out, int groups, int pct, int seed, bool focus) {
     require(out.good() && (!focus || sites == 2), "owner probe incomplete");
     std::cout << groups << " groups, " << pct << "%, " << sites << " sites" << std::endl;
 }
+#include "search_trials.inc"
 }  // namespace
 
 int main(int argc, char** argv) {
     try {
+        if (argc == 4 && std::string(argv[1]) == "--compare-search") {
+            compareSearch(argv[2], std::stoi(argv[3]));
+            return 0;
+        }
         if (argc == 3 && (std::string(argv[1]) == "--owners" || std::string(argv[1]) == "--owners-focus")) {
             const bool focus = std::string(argv[1]) == "--owners-focus";
             std::ofstream out(argv[2]);
