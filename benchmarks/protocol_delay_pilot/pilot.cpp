@@ -4,6 +4,7 @@
 #include "case46.hpp"
 #include "owner_probe.hpp"
 #include "joint_search.hpp"
+#include "protocol_audit.hpp"
 
 #include <algorithm>
 #include <cmath>
@@ -82,7 +83,7 @@ void auditMoves(const DropletPositions& before, const DropletPositions& previous
 Run simulate(const paper::ParallelCase& cfg, const std::vector<std::string>& branches,
              const Run* reference = nullptr, const Site* fault = nullptr, bool retry_once = false,
              int limit = 500, delay_pilot::Case46* diagnosis = nullptr,
-             delay_pilot::WitnessReplay* replay = nullptr) {
+             delay_pilot::WitnessReplay* replay = nullptr, delay_pilot::ProtocolAudit* audit = nullptr) {
     DynamicDag dag(paper::makeProtocol(cfg));
     dag.activateStart({});
     DropletPositions positions, previous;
@@ -91,7 +92,8 @@ Run simulate(const paper::ParallelCase& cfg, const std::vector<std::string>& bra
                     {OperationType::Detect,{3,3,2}}}, positions,
                     {{OperationType::Output,cfg.outputPort()}, {OperationType::Waste,cfg.wastePort()}},
                     paper::sourcePorts(cfg));
-    Router router(cfg.chip_side, cfg.chip_side, positions, 2, CostFieldMode::WaitForLatest);
+    Router router(cfg.chip_side, cfg.chip_side, positions, 2, CostFieldMode::WaitForLatest,
+                  1, PairRecoveryMode::OnRepetition, audit ? audit->mode : RoutingMode::CostField);
     const auto outcomes = paper::feedbackFor(branches);
     Run run;
     delay_pilot::limitHits = 0;
@@ -116,7 +118,21 @@ Run simulate(const paper::ParallelCase& cfg, const std::vector<std::string>& bra
         if (replay && step>128 && step<=135) delay_pilot::witness = &replay->pulses.at(step);
         const auto searches = router.pairSearches();
         delay_pilot::routingNs = -1;
-        auto report = loop.step(diagnosis ? &diagnosis->decision : nullptr);
+        delay_pilot::costPrefix = audit && step <= audit->prefixEnd;
+        RouteDecisionTrace watched{3};
+        const bool sample = audit && audit->diagnostic && step == 129;
+        auto report = loop.step(diagnosis ? &diagnosis->decision : sample ? &watched : nullptr);
+        delay_pilot::costPrefix = false;
+        if (sample && before.count(3) && before.count(4)) {
+            auto& output = *audit->diagnostic;
+            for (const auto& c : watched.candidates)
+                output << audit->prefix << ',' << step << ',' << before.size() << ','
+                       << delay_pilot::xy(before.at(3)) << ',' << delay_pilot::xy(before.at(4)) << ','
+                       << delay_pilot::xy(previous.at(3)) << ',' << delay_pilot::xy(previous.at(4)) << ','
+                       << report.active_blockages << ',' << upper.upcomingBlockages().size() << ','
+                       << delay_pilot::xy(watched.target) << ',' << delay_pilot::xy(watched.chosen)
+                       << ',' << delay_pilot::xy(c.point) << ',' << c.rejection << ',' << c.cost << '\n';
+        }
         if (delay_pilot::routingNs >= 0) run.routing.record(delay_pilot::routingNs);
         if (router.pairSearches() > searches) {
             if (run.first_search < 0) run.first_search = step;
@@ -138,6 +154,7 @@ Run simulate(const paper::ParallelCase& cfg, const std::vector<std::string>& bra
         if (delay_pilot::accepted) run.retry_accepted = true;
         delay_pilot::retry.reset();
         auditMoves(before, previous, report, cfg.chip_side);
+        if (audit) audit->observe(report, router);
         previous = before;
         metrics.observe(report, positions, 0);
         Pulse pulse{report.moves, positions, report.started, report.completed};
@@ -281,10 +298,15 @@ void probeOwners(std::ostream& out, int groups, int pct, int seed, bool focus) {
     std::cout << groups << " groups, " << pct << "%, " << sites << " sites" << std::endl;
 }
 #include "search_trials.inc"
+#include "protocol_trials.inc"
 }  // namespace
 
 int main(int argc, char** argv) {
     try {
+        if (argc == 4 && std::string(argv[1]) == "--protocol-pibt") {
+            compareProtocol(argv[2], std::stoi(argv[3]));
+            return 0;
+        }
         if (argc == 4 && std::string(argv[1]) == "--compare-search") {
             compareSearch(argv[2], std::stoi(argv[3]));
             return 0;

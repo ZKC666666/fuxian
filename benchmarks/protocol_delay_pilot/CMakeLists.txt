@@ -36,6 +36,8 @@ string(REPLACE "${witness_anchor}" "        if (delay_pilot::witness) {
             continue;
         }
 ${witness_anchor}" source "${source}")
+string(REPLACE "if (pibt_gate_ == PibtGate::Eligible)"
+  "if (!delay_pilot::costPrefix && pibt_gate_ == PibtGate::Eligible)" source "${source}")
 file(WRITE "${CMAKE_CURRENT_BINARY_DIR}/router.cpp" "#include \"retry_choice.hpp\"\n${source}")
 set(pair "${snapshot}/src/pair_recovery.cpp")
 set(loop "${snapshot}/src/execution_loop.cpp")

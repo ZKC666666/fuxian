@@ -41,7 +41,8 @@ using TerminalBatchPlan = std::vector<std::vector<MoveCommand>>;
 
 enum class CostFieldMode { Asynchronous, WaitForLatest };
 enum class PairRecoveryMode { OnRepetition, Early, EarlyWithRetry };
-enum class RoutingMode { CostField, Pibt, PibtCrossStep };
+enum class RoutingMode { CostField, Pibt, PibtCrossStep, ProtocolPibt };
+enum class PibtGate { Eligible, Reserved, SharedTarget, Special };
 
 struct RouteCandidateTrace {
     Point point;
@@ -114,6 +115,7 @@ public:
     int pairRecoveryFailures() const { return pair_recovery_failures_; }
     int synchronousFieldRefreshes() const { return synchronous_field_refreshes_; }
     bool usedPibtLastStep() const { return used_pibt_; }
+    PibtGate lastPibtGate() const { return pibt_gate_; }
     PibtStepStats pibtLastStep() const { return pibt_stats_; }
     const CrossStepStats& crossStepLast() const { return cross_stats_; }
     const std::set<int>& activationHolds() const { return activation_holds_; }
@@ -165,6 +167,7 @@ private:
     std::uint64_t routing_step_ = 0;
     std::map<DropletId, std::uint64_t> pibt_task_start_;
     bool used_pibt_ = false;
+    PibtGate pibt_gate_ = PibtGate::Eligible;
     PibtStepStats pibt_stats_;
     std::map<DropletId, DetourState> detours_;
     using PairState = std::array<Point, 4>;  // Two current positions, then two previous positions.
@@ -279,7 +282,7 @@ private:
     std::optional<Point> nextDetourMove(DropletId droplet, Point target,
                                          int allowed_region, const Occupancy& occupied);
     bool recoverPair(Occupancy& occupied, RouteDecisionTrace* trace);
-    bool canPlanPibt() const;
+    PibtGate pibtGate() const;
     void planPibt(const Occupancy& occupied, RouteDecisionTrace* trace);
     void planCrossStep(Occupancy& occupied, RouteClock::time_point deadline);
     bool matchesCrossSnapshot(const CrossSnapshot& snapshot) const;

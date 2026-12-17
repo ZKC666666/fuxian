@@ -665,7 +665,8 @@ std::vector<MoveCommand> Router::planStep(RouteDecisionTrace* trace) {
     evacuated_last_step_.clear();
     if (routing_mode_ != RoutingMode::CostField) {
         ++routing_step_;
-        if (canPlanPibt()) {
+        pibt_gate_ = pibtGate();
+        if (pibt_gate_ == PibtGate::Eligible) {
             if (routing_mode_ == RoutingMode::PibtCrossStep) planCrossStep(occupied, cross_deadline);
             planPibt(occupied, trace);
             return pending_;

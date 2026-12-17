@@ -3,6 +3,7 @@
 #include "dmf/router.hpp"
 
 namespace delay_pilot {
+inline thread_local bool costPrefix = false;
 // Used only by the case46 witness replay between pulses 129 and 135.
 inline thread_local const dmf::DropletPositions* witness = nullptr;
 // Set only for the next pulse of the retry trial, on the planning thread.
