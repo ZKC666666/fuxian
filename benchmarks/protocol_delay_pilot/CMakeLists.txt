@@ -91,9 +91,16 @@ replace_checked(loop_source "report.routing_microseconds = elapsedMicroseconds(r
             if (StallObserver::current) StallObserver::current->observe(router_, report.step);")
 file(WRITE "${CMAKE_CURRENT_BINARY_DIR}/execution_loop.cpp" "#include \"owner_probe.hpp\"\n#include \"stall_observer.hpp\"\n${loop_source}")
 get_target_property(core_sources dmf_core SOURCES)
-list(REMOVE_ITEM core_sources src/router.cpp src/pair_recovery.cpp src/execution_loop.cpp)
+set(pibt_router "${snapshot}/src/pibt_router.cpp")
+set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS "${pibt_router}")
+file(READ "${pibt_router}" pibt_source)
+replace_checked(pibt_source "const auto assigned = assignPibtStep(agents, geometry_);"
+  "auto assigned = assignPibtStep(agents, geometry_);
+    if (assigned.complete && conflict::current) (*conflict::current)(agents, geometry_, assigned);")
+file(WRITE "${CMAKE_CURRENT_BINARY_DIR}/pibt_router.cpp" "#include \"conflict_hook.hpp\"\n${pibt_source}")
+list(REMOVE_ITEM core_sources src/router.cpp src/pair_recovery.cpp src/execution_loop.cpp src/pibt_router.cpp)
 list(TRANSFORM core_sources PREPEND "${snapshot}/")
-foreach(unit router pair_recovery execution_loop)
+foreach(unit router pair_recovery execution_loop pibt_router)
   list(APPEND core_sources "${CMAKE_CURRENT_BINARY_DIR}/${unit}.cpp")
 endforeach()
 set_property(TARGET dmf_core PROPERTY SOURCES "${core_sources}")
@@ -106,6 +113,9 @@ set_property(SOURCE pilot.cpp APPEND PROPERTY OBJECT_DEPENDS
     "${CMAKE_CURRENT_SOURCE_DIR}/impact_trials.inc"
     "${CMAKE_CURRENT_SOURCE_DIR}/priority_trials.inc"
     "${CMAKE_CURRENT_SOURCE_DIR}/priority_score.hpp"
+    "${CMAKE_CURRENT_SOURCE_DIR}/conflict_hook.hpp"
+    "${CMAKE_CURRENT_SOURCE_DIR}/conflict_order.hpp"
+    "${CMAKE_CURRENT_SOURCE_DIR}/conflict_trials.inc"
     "${CMAKE_CURRENT_SOURCE_DIR}/stall_observer.hpp"
     "${CMAKE_CURRENT_SOURCE_DIR}/survey_input.hpp"
     "${CMAKE_CURRENT_SOURCE_DIR}/protocol_trials.inc"

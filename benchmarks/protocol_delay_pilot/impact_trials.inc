@@ -104,7 +104,8 @@ struct Measurement {
 };
 
 Measurement measure(const Input& in, const YieldArm& method, Pause pause, Files& files,
-                    const Measurement* base=nullptr, priority_check::Recorder* recorder=nullptr) {
+                    const Measurement* base=nullptr, priority_check::Recorder* recorder=nullptr,
+                    conflict::Trial* trial=nullptr) {
     const bool review=in.review;
     const int n=in.count, edge=in.side-1;
     DynamicDag dag(review ? flow::makeProtocol(n) : paper::makeProtocol({in.side,in.modules,n}));
@@ -120,6 +121,8 @@ Measurement measure(const Input& in, const YieldArm& method, Pause pause, Files&
                   PairRecoveryMode::OnRepetition,RoutingMode::ProtocolPibt);
     Measurement result;
     auto& log=result.log;
+    auto hook=trial ? trial->bind(review,edge,router,positions,dag,upper,log) : conflict::Hook{};
+    const conflict::Scope active(hook);
     const auto outcomes=review ? std::map<std::string,CompletionFeedback>{} : paper::feedbackFor(in.branches());
     int next=1;
     ExecutionLoop loop(dag,upper,router,[&](int id) {
@@ -141,7 +144,12 @@ Measurement measure(const Input& in, const YieldArm& method, Pause pause, Files&
     for (int step=1; step<=500; ++step) {
         if (step==in.handoff+1) StallObserver::activate(router,method.mode,method.order);
         const auto before=positions;
+        if (trial) {
+            trial->step=step;
+            delay_pilot::routingNs=-1;
+        }
         const auto report=loop.step();
+        if (trial && delay_pilot::routingNs>=0) trial->times.push_back(delay_pilot::routingNs);
         auditMoves(before,previous,report,in.side);
         previous=before;
         log.record(report,dag,upper);
