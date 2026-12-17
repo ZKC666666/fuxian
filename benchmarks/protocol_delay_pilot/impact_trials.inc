@@ -64,6 +64,7 @@ std::string typeName(OperationType type) {
 struct Files {
     std::ofstream runs, ops, routes;
     int serial = 0;
+    Files() = default;
     explicit Files(const std::filesystem::path& dir)
         : runs(dir/"runs.csv"), ops(dir/"operations.csv"), routes(dir/"routes.csv") {
         runs << "run,layout,variant,method,n,handoff,outcomes,drop,at,pause,withheld,finish,op_count,route_count\n";
@@ -71,6 +72,7 @@ struct Files {
         routes << "run,drop,producer,op,issued,first_move,arrived,moved,idle,ordered_wait,queue,current,history,planned,other,x,y\n";
     }
     void save(const Input& in, const char* method, Pause pause, const Timeline& log, const DynamicDag& dag) {
+        if (!runs.is_open()) return;
         ++serial;
         runs << serial << ',' << in.name << ',' << in.variant << ',' << method << ',' << in.count
              << ',' << in.handoff << ',' << in.outcomes << ',' << pause.drop << ',' << pause.at << ','
@@ -102,7 +104,7 @@ struct Measurement {
 };
 
 Measurement measure(const Input& in, const YieldArm& method, Pause pause, Files& files,
-                    const Measurement* base=nullptr) {
+                    const Measurement* base=nullptr, priority_check::Recorder* recorder=nullptr) {
     const bool review=in.review;
     const int n=in.count, edge=in.side-1;
     DynamicDag dag(review ? flow::makeProtocol(n) : paper::makeProtocol({in.side,in.modules,n}));
@@ -129,6 +131,7 @@ Measurement measure(const Input& in, const YieldArm& method, Pause pause, Files&
         if (dag.operationType(id)==OperationType::Waste) return CompletionFeedback{};
         return CompletionFeedback{{next++},{}};
     },[&](const MoveCommand& m,int step){
+        if (recorder) recorder->snapshot(step,review,edge,router,positions,dag,upper,log);
         if (m.from==m.to) {
             const auto reason=StallObserver::waitReason(router,m.droplet);
             ++log.reasons[m.droplet].at(static_cast<size_t>(reason));

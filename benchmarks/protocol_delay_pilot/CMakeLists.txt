@@ -104,6 +104,8 @@ set_property(SOURCE pilot.cpp APPEND PROPERTY OBJECT_DEPENDS
     "${CMAKE_CURRENT_SOURCE_DIR}/survey.inc"
     "${CMAKE_CURRENT_SOURCE_DIR}/ordered_trials.inc"
     "${CMAKE_CURRENT_SOURCE_DIR}/impact_trials.inc"
+    "${CMAKE_CURRENT_SOURCE_DIR}/priority_trials.inc"
+    "${CMAKE_CURRENT_SOURCE_DIR}/priority_score.hpp"
     "${CMAKE_CURRENT_SOURCE_DIR}/stall_observer.hpp"
     "${CMAKE_CURRENT_SOURCE_DIR}/survey_input.hpp"
     "${CMAKE_CURRENT_SOURCE_DIR}/protocol_trials.inc"

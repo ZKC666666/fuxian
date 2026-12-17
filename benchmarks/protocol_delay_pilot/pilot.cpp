@@ -8,6 +8,8 @@
 #include "survey_input.hpp"
 #include "review_flow.hpp"
 #include "impact_trace.hpp"
+#include "priority_score.hpp"
+#include <iomanip>
 
 #include <algorithm>
 #include <cmath>
@@ -317,10 +319,15 @@ void probeOwners(std::ostream& out, int groups, int pct, int seed, bool focus) {
 #include "survey.inc"
 #include "ordered_trials.inc"
 #include "impact_trials.inc"
+#include "priority_trials.inc"
 }  // namespace
 
 int main(int argc, char** argv) {
     try {
+        if (argc==4 && std::string(argv[1])=="--priority") {
+            priority_trials::run(argv[2],std::stoi(argv[3]));
+            return 0;
+        }
         if (argc==3 && (std::string(argv[1])=="--impact" || std::string(argv[1])=="--impact-smoke")) {
             impact_trials::run(argv[2],std::string(argv[1])=="--impact-smoke");
             return 0;

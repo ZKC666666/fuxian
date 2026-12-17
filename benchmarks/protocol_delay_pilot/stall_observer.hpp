@@ -18,6 +18,7 @@ struct StallObserver {
     };
 
     inline static thread_local StallObserver* current = nullptr;
+    static const auto& liveTasks(const Router& r) { return r.tasks_; }
     std::map<int, int> since;
     std::vector<Sample> events;
     int first = 0;
