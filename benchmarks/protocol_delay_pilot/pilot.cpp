@@ -6,6 +6,8 @@
 #include "joint_search.hpp"
 #include "protocol_audit.hpp"
 #include "survey_input.hpp"
+#include "review_flow.hpp"
+#include "impact_trace.hpp"
 
 #include <algorithm>
 #include <cmath>
@@ -314,10 +316,15 @@ void probeOwners(std::ostream& out, int groups, int pct, int seed, bool focus) {
 #include "protocol_trials.inc"
 #include "survey.inc"
 #include "ordered_trials.inc"
+#include "impact_trials.inc"
 }  // namespace
 
 int main(int argc, char** argv) {
     try {
+        if (argc==3 && (std::string(argv[1])=="--impact" || std::string(argv[1])=="--impact-smoke")) {
+            impact_trials::run(argv[2],std::string(argv[1])=="--impact-smoke");
+            return 0;
+        }
         if (argc == 4 && std::string(argv[1]) == "--ordered") {
             compareYield(argv[2],std::stoi(argv[3]));
             return 0;

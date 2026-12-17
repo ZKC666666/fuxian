@@ -27,6 +27,41 @@ struct StallObserver {
         return r.ordered_pair_.value_or(std::array<int,2>{});
     }
 
+    enum class Wait { Ordered, Queue, Current, History, Planned, Other };
+
+    // Snapshot after planning and before feedback. Test cheaper neighbours
+    // cumulatively so one wait tick can never be charged to two constraints.
+    static Wait waitReason(const Router& r, int id) {
+        if (!r.used_pibt_) return Wait::Other;
+        if (orderedPair(r)[1]==id) return Wait::Ordered;
+        auto field=r.fields_.find({r.index(r.tasks_.at(id).target),r.reservedFor(id)});
+        if (field==r.fields_.end()) return Wait::Other;
+        const auto evidence=inspect(r,id);
+        if (evidence.blocked) return evidence.queue ? Wait::Queue : Wait::Current;
+        const auto pos=r.positions_.at(id);
+        const auto& cost=field->second;
+        if (cost[r.index(pos)]==std::numeric_limits<int>::max()) return Wait::Other;
+        bool clearsCurrent=false, clearsHistory=false;
+        for (auto q : r.neighbors(pos)) {
+            if (!r.contains(q) || cost[r.index(q)]>=cost[r.index(pos)] ||
+                r.blocked_[r.index(q)] || r.upcomingBlocks(q,r.reservedFor(id))) continue;
+            const auto blocked=[&](const auto& positions) {
+                for (const auto& [other,p] : positions)
+                    if (other!=id && r.positions_.count(other) && !r.geometry_.separated(q,p)) return true;
+                return false;
+            };
+            if (blocked(r.positions_)) continue;
+            clearsCurrent=true;
+            if (blocked(r.previous_positions_)) continue;
+            clearsHistory=true;
+            if (std::none_of(r.pending_.begin(),r.pending_.end(),[&](const MoveCommand& m){
+                return m.droplet!=id && !r.geometry_.separated(q,m.to);
+            })) return Wait::Other;
+        }
+        if (clearsHistory) return Wait::Planned;
+        return clearsCurrent ? Wait::History : Wait::Other;
+    }
+
     static void activate(Router& r, RoutingMode next, YieldOrder order) {
         if (r.routing_mode_ != RoutingMode::ProtocolPibt || !r.pending_.empty())
             throw std::logic_error("invalid recovery handoff");

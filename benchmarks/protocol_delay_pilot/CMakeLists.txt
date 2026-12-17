@@ -82,6 +82,9 @@ replace_checked(pair_source "            return replayPairStep(occupied, trace);
         if (experiment)")
 file(WRITE "${CMAKE_CURRENT_BINARY_DIR}/pair_recovery.cpp" "#include \"owner_probe.hpp\"\n#include \"joint_search.hpp\"\n${pair_source}")
 file(READ "${loop}" loop_source)
+replace_checked(loop_source "report.routing_tasks = upper_.placeReadyOperations();"
+  "if (delay_pilot::timelineEnabled) report.ready_before_placement = dag_.readyOperations();
+    report.routing_tasks = upper_.placeReadyOperations();")
 replace_checked(loop_source "report.routing_microseconds = elapsedMicroseconds(routing_start);"
   "delay_pilot::routingNs = std::chrono::duration_cast<std::chrono::nanoseconds>(Clock::now() - routing_start).count();
             report.routing_microseconds = delay_pilot::routingNs / 1000;
@@ -100,6 +103,7 @@ add_executable(protocol_delay pilot.cpp "${snapshot}/src/paper_parallel_case.cpp
 set_property(SOURCE pilot.cpp APPEND PROPERTY OBJECT_DEPENDS
     "${CMAKE_CURRENT_SOURCE_DIR}/survey.inc"
     "${CMAKE_CURRENT_SOURCE_DIR}/ordered_trials.inc"
+    "${CMAKE_CURRENT_SOURCE_DIR}/impact_trials.inc"
     "${CMAKE_CURRENT_SOURCE_DIR}/stall_observer.hpp"
     "${CMAKE_CURRENT_SOURCE_DIR}/survey_input.hpp"
     "${CMAKE_CURRENT_SOURCE_DIR}/protocol_trials.inc"

@@ -6,11 +6,11 @@ struct OrderedCase {
     delay_pilot::SurveyInput input;
 };
 
-std::vector<OrderedCase> loadOrderedCases(const std::filesystem::path& path) {
+std::vector<OrderedCase> loadOrderedCases(const std::filesystem::path& path,
+                                           std::set<int> wanted = {50,69,75,112,118}) {
     std::ifstream file(path);
     std::string line;
     require(bool(std::getline(file,line)), "cannot open survey/swap/inputs.csv");
-    std::set<int> wanted{50,69,75,112,118};
     std::vector<OrderedCase> cases;
     while (std::getline(file,line)) {
         std::istringstream row(line);

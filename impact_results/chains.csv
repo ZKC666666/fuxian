@@ -1,0 +1,169 @@
+run,layout,variant,method,final,op,name,type,ready,start,finish,last_inputs,gates
+1,swap20,original,ordered,0,33,source_8_a,dispense,1,1,2,,
+1,swap20,original,ordered,0,34,source_8_b,dispense,1,1,2,,
+1,swap20,original,ordered,0,35,mix_8,mix,3,9,12,17 18,
+1,swap20,original,ordered,0,36,detect_8,detect,13,13,15,27,
+1,swap20,original,ordered,1,42,finish,output,16,74,75,36,
+83,swap20,original,cross,0,33,source_8_a,dispense,1,1,2,,
+83,swap20,original,cross,0,34,source_8_b,dispense,1,1,2,,
+83,swap20,original,cross,0,35,mix_8,mix,3,9,12,17 18,
+83,swap20,original,cross,0,36,detect_8,detect,13,13,15,27,
+83,swap20,original,cross,1,42,finish,output,16,60,61,36,
+84,swap20,original,solo,0,33,source_8_a,dispense,1,1,2,,
+84,swap20,original,solo,0,34,source_8_b,dispense,1,1,2,,
+84,swap20,original,solo,0,35,mix_8,mix,3,9,12,17 18,
+84,swap20,original,solo,0,36,detect_8,detect,13,13,15,27,
+84,swap20,original,solo,1,42,finish,output,16,76,77,36,
+85,swap30,original,ordered,0,18,source_4_b,dispense,1,1,2,,
+85,swap30,original,ordered,0,19,mix_4,mix,3,30,33,10,
+85,swap30,original,ordered,0,20,detect_4,detect,34,34,36,23,
+85,swap30,original,ordered,1,44,finish,waste,37,77,78,32,
+167,swap30,original,cross,0,18,source_4_b,dispense,1,1,2,,
+167,swap30,original,cross,0,19,mix_4,mix,3,24,27,10,
+167,swap30,original,cross,0,20,detect_4,detect,28,28,30,23,
+167,swap30,original,cross,1,45,finish,waste,31,71,72,32,
+168,swap30,original,solo,0,18,source_4_b,dispense,1,1,2,,
+168,swap30,original,solo,0,19,mix_4,mix,3,30,33,10,
+168,swap30,original,solo,0,20,detect_4,detect,34,34,36,23,
+168,swap30,original,solo,1,45,finish,waste,37,77,78,32,
+169,swap50,original,ordered,0,33,source_8_a,dispense,1,1,2,,
+169,swap50,original,ordered,0,35,mix_8,mix,3,34,37,17,
+169,swap50,original,ordered,0,36,detect_8,detect,38,38,40,39,
+169,swap50,original,ordered,1,75,finish,output,41,125,126,54,
+305,swap50,original,cross,0,49,source_12_a,dispense,1,1,2,,
+305,swap50,original,cross,0,51,mix_12,mix,3,9,12,25,
+305,swap50,original,cross,0,52,detect_12,detect,13,13,15,43,
+305,swap50,original,cross,1,69,finish,output,16,119,120,58,
+306,swap50,flip4,ordered,0,33,source_8_a,dispense,1,1,2,,
+306,swap50,flip4,ordered,0,35,mix_8,mix,3,34,37,17,
+306,swap50,flip4,ordered,0,36,detect_8,detect,38,38,40,39,
+306,swap50,flip4,ordered,1,75,finish,output,41,125,126,54,
+442,swap50,flip4,cross,0,49,source_12_a,dispense,1,1,2,,
+442,swap50,flip4,cross,0,51,mix_12,mix,3,9,12,25,
+442,swap50,flip4,cross,0,52,detect_12,detect,13,13,15,43,
+442,swap50,flip4,cross,1,69,finish,output,16,119,120,58,
+443,swap69,original,ordered,0,46,source_11_b,dispense,1,1,2,,
+443,swap69,original,ordered,0,47,mix_11,mix,3,69,72,24,
+443,swap69,original,ordered,0,48,detect_11,detect,73,73,75,42,
+443,swap69,original,ordered,1,75,finish,output,76,152,153,57,
+579,swap69,original,cross,0,46,source_11_b,dispense,1,1,2,,
+579,swap69,original,cross,0,47,mix_11,mix,3,61,64,24,
+579,swap69,original,cross,0,48,detect_11,detect,65,65,67,42,
+579,swap69,original,cross,1,75,finish,output,68,144,145,57,
+580,swap69,flip0,ordered,0,46,source_11_b,dispense,1,1,2,,
+580,swap69,flip0,ordered,0,47,mix_11,mix,3,69,72,24,
+580,swap69,flip0,ordered,0,48,detect_11,detect,73,73,75,42,
+580,swap69,flip0,ordered,1,75,finish,output,76,152,153,57,
+716,swap69,flip0,cross,0,46,source_11_b,dispense,1,1,2,,
+716,swap69,flip0,cross,0,47,mix_11,mix,3,62,65,24,
+716,swap69,flip0,cross,0,48,detect_11,detect,66,66,68,42,
+716,swap69,flip0,cross,1,75,finish,output,69,145,146,57,
+717,swap75,original,ordered,0,49,source_12_a,dispense,1,1,2,,
+717,swap75,original,ordered,0,51,mix_12,mix,3,9,12,25,
+717,swap75,original,ordered,0,52,detect_12,detect,13,13,15,43,
+717,swap75,original,ordered,1,69,finish,output,16,119,120,58,
+853,swap75,original,cross,0,49,source_12_a,dispense,1,1,2,,
+853,swap75,original,cross,0,51,mix_12,mix,3,9,12,25,
+853,swap75,original,cross,0,52,detect_12,detect,13,13,15,43,
+853,swap75,original,cross,1,69,finish,output,16,119,120,58,
+854,swap75,flip0,ordered,0,49,source_12_a,dispense,1,1,2,,
+854,swap75,flip0,ordered,0,51,mix_12,mix,3,9,12,25,
+854,swap75,flip0,ordered,0,52,detect_12,detect,13,13,15,43,
+854,swap75,flip0,ordered,1,69,finish,output,16,119,120,58,
+990,swap75,flip0,cross,0,49,source_12_a,dispense,1,1,2,,
+990,swap75,flip0,cross,0,51,mix_12,mix,3,9,12,25,
+990,swap75,flip0,cross,0,52,detect_12,detect,13,13,15,43,
+990,swap75,flip0,cross,1,69,finish,output,16,119,120,58,
+991,swap112,original,ordered,0,13,source_3_a,dispense,1,1,2,,
+991,swap112,original,ordered,0,15,mix_3,mix,3,17,20,7,
+991,swap112,original,ordered,0,16,detect_3,detect,21,21,23,54,
+991,swap112,original,ordered,1,121,finish,output,24,130,131,79,
+1217,swap112,original,cross,0,13,source_3_a,dispense,1,1,2,,
+1217,swap112,original,cross,0,15,mix_3,mix,3,17,20,7,
+1217,swap112,original,cross,0,16,detect_3,detect,21,21,23,54,
+1217,swap112,original,cross,1,121,finish,output,24,130,131,79,
+1218,swap112,flip13,ordered,0,13,source_3_a,dispense,1,1,2,,
+1218,swap112,flip13,ordered,0,15,mix_3,mix,3,17,20,7,
+1218,swap112,flip13,ordered,0,16,detect_3,detect,21,21,23,54,
+1218,swap112,flip13,ordered,1,121,finish,output,24,130,131,79,
+1444,swap112,flip13,cross,0,13,source_3_a,dispense,1,1,2,,
+1444,swap112,flip13,cross,0,15,mix_3,mix,3,17,20,7,
+1444,swap112,flip13,cross,0,16,detect_3,detect,21,21,23,54,
+1444,swap112,flip13,cross,1,121,finish,output,24,130,131,79,
+1445,swap118,original,ordered,0,13,source_3_a,dispense,1,1,2,,
+1445,swap118,original,ordered,0,15,mix_3,mix,3,17,20,7,
+1445,swap118,original,ordered,0,16,detect_3,detect,21,21,23,54,
+1445,swap118,original,ordered,1,122,finish,output,24,130,131,79,
+1671,swap118,original,cross,0,13,source_3_a,dispense,1,1,2,,
+1671,swap118,original,cross,0,15,mix_3,mix,3,17,20,7,
+1671,swap118,original,cross,0,16,detect_3,detect,21,21,23,54,
+1671,swap118,original,cross,1,122,finish,output,24,130,131,79,
+1672,swap118,flip4,ordered,0,13,source_3_a,dispense,1,1,2,,
+1672,swap118,flip4,ordered,0,15,mix_3,mix,3,17,20,7,
+1672,swap118,flip4,ordered,0,16,detect_3,detect,21,21,23,54,
+1672,swap118,flip4,ordered,1,122,finish,output,24,130,131,79,
+1898,swap118,flip4,cross,0,13,source_3_a,dispense,1,1,2,,
+1898,swap118,flip4,cross,0,15,mix_3,mix,3,17,20,7,
+1898,swap118,flip4,cross,0,16,detect_3,detect,21,21,23,54,
+1898,swap118,flip4,cross,1,122,finish,output,24,130,131,79,
+1899,default9,original,ordered,0,14,source_3_b,dispense,1,1,2,,
+1899,default9,original,ordered,0,15,mix_3,mix,3,12,15,8,
+1899,default9,original,ordered,0,16,detect_3,detect,16,16,18,22,
+1899,default9,original,ordered,1,43,finish,waste,19,65,66,31,
+1981,default15,original,ordered,0,6,source_1_b,dispense,1,1,2,,
+1981,default15,original,ordered,0,7,mix_1,mix,3,12,15,4,
+1981,default15,original,ordered,0,8,detect_1,detect,16,16,18,32,
+1981,default15,original,ordered,1,72,finish,waste,19,119,120,47,
+2117,default25,original,ordered,0,6,source_1_b,dispense,1,1,2,,
+2117,default25,original,ordered,0,7,mix_1,mix,3,17,20,4,
+2117,default25,original,ordered,0,8,detect_1,detect,21,21,23,52,
+2117,default25,original,ordered,1,123,finish,waste,24,130,131,77,
+2343,review12,pass,ordered,0,34,dispense_a_11,dispense,1,1,2,,
+2343,review12,pass,ordered,0,35,dispense_b_11,dispense,1,1,2,,
+2343,review12,pass,ordered,0,36,check_11,detect,3,38,46,23 24,
+2343,review12,pass,ordered,1,37,mix_0,mix,47,47,76,,3 6 9 12 15 18 21 24 27 30 33 36
+2343,review12,pass,ordered,1,38,mix_1,mix,47,47,76,,3 6 9 12 15 18 21 24 27 30 33 36
+2343,review12,pass,ordered,1,39,mix_2,mix,47,47,76,,3 6 9 12 15 18 21 24 27 30 33 36
+2343,review12,pass,ordered,1,40,mix_3,mix,47,47,76,,3 6 9 12 15 18 21 24 27 30 33 36
+2343,review12,pass,ordered,1,41,mix_4,mix,47,47,76,,3 6 9 12 15 18 21 24 27 30 33 36
+2343,review12,pass,ordered,1,42,mix_5,mix,47,47,76,,3 6 9 12 15 18 21 24 27 30 33 36
+2343,review12,pass,ordered,1,43,mix_6,mix,47,47,76,,3 6 9 12 15 18 21 24 27 30 33 36
+2343,review12,pass,ordered,1,44,mix_7,mix,47,47,76,,3 6 9 12 15 18 21 24 27 30 33 36
+2343,review12,pass,ordered,1,45,mix_8,mix,47,47,76,,3 6 9 12 15 18 21 24 27 30 33 36
+2343,review12,pass,ordered,1,46,mix_9,mix,47,47,76,,3 6 9 12 15 18 21 24 27 30 33 36
+2343,review12,pass,ordered,1,47,mix_10,mix,47,47,76,,3 6 9 12 15 18 21 24 27 30 33 36
+2343,review12,pass,ordered,1,48,mix_11,mix,47,47,76,,3 6 9 12 15 18 21 24 27 30 33 36
+2416,review12,retry0,ordered,0,1,dispense_a_0,dispense,1,1,2,,
+2416,review12,retry0,ordered,0,3,check_0,detect,3,11,19,1,
+2416,review12,retry0,ordered,0,38,waste_b,waste,20,46,47,38,
+2416,review12,retry0,ordered,0,39,dispense_a_0,dispense,48,48,49,,37 38
+2416,review12,retry0,ordered,0,41,check_0,detect,50,58,66,49,
+2416,review12,retry0,ordered,1,42,mix_0,mix,67,67,96,,6 9 12 15 18 21 24 27 30 33 36 41
+2416,review12,retry0,ordered,1,43,mix_1,mix,67,67,96,,6 9 12 15 18 21 24 27 30 33 36 41
+2416,review12,retry0,ordered,1,44,mix_2,mix,67,67,96,,6 9 12 15 18 21 24 27 30 33 36 41
+2416,review12,retry0,ordered,1,45,mix_3,mix,67,67,96,,6 9 12 15 18 21 24 27 30 33 36 41
+2416,review12,retry0,ordered,1,46,mix_4,mix,67,67,96,,6 9 12 15 18 21 24 27 30 33 36 41
+2416,review12,retry0,ordered,1,47,mix_5,mix,67,67,96,,6 9 12 15 18 21 24 27 30 33 36 41
+2416,review12,retry0,ordered,1,48,mix_6,mix,67,67,96,,6 9 12 15 18 21 24 27 30 33 36 41
+2416,review12,retry0,ordered,1,49,mix_7,mix,67,67,96,,6 9 12 15 18 21 24 27 30 33 36 41
+2416,review12,retry0,ordered,1,50,mix_8,mix,67,67,96,,6 9 12 15 18 21 24 27 30 33 36 41
+2416,review12,retry0,ordered,1,51,mix_9,mix,67,67,96,,6 9 12 15 18 21 24 27 30 33 36 41
+2416,review12,retry0,ordered,1,52,mix_10,mix,67,67,96,,6 9 12 15 18 21 24 27 30 33 36 41
+2416,review12,retry0,ordered,1,53,mix_11,mix,67,67,96,,6 9 12 15 18 21 24 27 30 33 36 41
+2501,review12,retry1,ordered,0,4,dispense_a_1,dispense,1,1,2,,
+2501,review12,retry1,ordered,0,6,check_1,detect,3,13,21,3,
+2501,review12,retry1,ordered,0,38,waste_b,waste,22,66,67,44,
+2501,review12,retry1,ordered,0,39,dispense_a_1,dispense,68,68,69,,37 38
+2501,review12,retry1,ordered,0,41,check_1,detect,70,80,88,49,
+2501,review12,retry1,ordered,1,42,mix_0,mix,89,89,118,,3 9 12 15 18 21 24 27 30 33 36 41
+2501,review12,retry1,ordered,1,43,mix_1,mix,89,89,118,,3 9 12 15 18 21 24 27 30 33 36 41
+2501,review12,retry1,ordered,1,44,mix_2,mix,89,89,118,,3 9 12 15 18 21 24 27 30 33 36 41
+2501,review12,retry1,ordered,1,45,mix_3,mix,89,89,118,,3 9 12 15 18 21 24 27 30 33 36 41
+2501,review12,retry1,ordered,1,46,mix_4,mix,89,89,118,,3 9 12 15 18 21 24 27 30 33 36 41
+2501,review12,retry1,ordered,1,47,mix_5,mix,89,89,118,,3 9 12 15 18 21 24 27 30 33 36 41
+2501,review12,retry1,ordered,1,48,mix_6,mix,89,89,118,,3 9 12 15 18 21 24 27 30 33 36 41
+2501,review12,retry1,ordered,1,49,mix_7,mix,89,89,118,,3 9 12 15 18 21 24 27 30 33 36 41
+2501,review12,retry1,ordered,1,50,mix_8,mix,89,89,118,,3 9 12 15 18 21 24 27 30 33 36 41
+2501,review12,retry1,ordered,1,51,mix_9,mix,89,89,118,,3 9 12 15 18 21 24 27 30 33 36 41
+2501,review12,retry1,ordered,1,52,mix_10,mix,89,89,118,,3 9 12 15 18 21 24 27 30 33 36 41
+2501,review12,retry1,ordered,1,53,mix_11,mix,89,89,118,,3 9 12 15 18 21 24 27 30 33 36 41

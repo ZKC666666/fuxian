@@ -3,6 +3,7 @@
 #include "dmf/router.hpp"
 
 namespace delay_pilot {
+inline thread_local bool timelineEnabled = false;
 inline thread_local bool allowOwners = false;
 inline thread_local int limitHits = 0;
 inline thread_local long long routingNs = -1;

@@ -20,6 +20,7 @@ enum class BranchActivationMode { Immediate, AfterBatch, StaticBatch };
 
 struct StepReport {
     int step = 0;
+    std::vector<OperationInstanceId> ready_before_placement;
     std::vector<BlockInstanceId> activated_blocks;
     std::vector<RoutingTask> routing_tasks;
     std::vector<RouteArrival> route_arrivals;
