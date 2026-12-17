@@ -84,8 +84,9 @@ file(WRITE "${CMAKE_CURRENT_BINARY_DIR}/pair_recovery.cpp" "#include \"owner_pro
 file(READ "${loop}" loop_source)
 replace_checked(loop_source "report.routing_microseconds = elapsedMicroseconds(routing_start);"
   "delay_pilot::routingNs = std::chrono::duration_cast<std::chrono::nanoseconds>(Clock::now() - routing_start).count();
-            report.routing_microseconds = delay_pilot::routingNs / 1000;")
-file(WRITE "${CMAKE_CURRENT_BINARY_DIR}/execution_loop.cpp" "#include \"owner_probe.hpp\"\n${loop_source}")
+            report.routing_microseconds = delay_pilot::routingNs / 1000;
+            if (StallObserver::current) StallObserver::current->observe(router_, report.step);")
+file(WRITE "${CMAKE_CURRENT_BINARY_DIR}/execution_loop.cpp" "#include \"owner_probe.hpp\"\n#include \"stall_observer.hpp\"\n${loop_source}")
 get_target_property(core_sources dmf_core SOURCES)
 list(REMOVE_ITEM core_sources src/router.cpp src/pair_recovery.cpp src/execution_loop.cpp)
 list(TRANSFORM core_sources PREPEND "${snapshot}/")
@@ -97,8 +98,13 @@ target_include_directories(dmf_core PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}")
 
 add_executable(protocol_delay pilot.cpp "${snapshot}/src/paper_parallel_case.cpp")
 set_property(SOURCE pilot.cpp APPEND PROPERTY OBJECT_DEPENDS
+    "${CMAKE_CURRENT_SOURCE_DIR}/survey.inc"
+    "${CMAKE_CURRENT_SOURCE_DIR}/stall_observer.hpp"
+    "${CMAKE_CURRENT_SOURCE_DIR}/survey_input.hpp"
     "${CMAKE_CURRENT_SOURCE_DIR}/protocol_trials.inc"
     "${CMAKE_CURRENT_SOURCE_DIR}/bay_control.inc"
     "${CMAKE_CURRENT_SOURCE_DIR}/protocol_audit.hpp")
+set_property(SOURCE "${CMAKE_CURRENT_BINARY_DIR}/execution_loop.cpp" APPEND PROPERTY OBJECT_DEPENDS
+    "${CMAKE_CURRENT_SOURCE_DIR}/stall_observer.hpp")
 target_include_directories(protocol_delay PRIVATE "${snapshot}/src")
 target_link_libraries(protocol_delay PRIVATE dmf_core)

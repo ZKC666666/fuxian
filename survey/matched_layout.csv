@@ -1,0 +1,4 @@
+layout,n,both_done,mean_delta,faster,equal,slower,total_delta,rescued,lost,both_timeout,mean_rescued_finish
+compact,73,73,-37.9589,73,0,0,-2771,0,0,0,
+swap,140,77,3.3896,1,46,30,261,0,63,0,
+shuffle,144,0,,0,0,0,0,0,144,0,

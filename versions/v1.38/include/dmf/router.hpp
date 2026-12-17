@@ -82,6 +82,7 @@ struct CrossStepStats {
 
 // Cached BFS fields account for the target and its allowed upcoming module.
 class Router {
+    friend struct StallObserver;
 public:
     Router(int width, int height, DropletPositions& positions,
            int minimum_separation = 2,

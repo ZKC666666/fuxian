@@ -5,6 +5,7 @@
 #include "owner_probe.hpp"
 #include "joint_search.hpp"
 #include "protocol_audit.hpp"
+#include "survey_input.hpp"
 
 #include <algorithm>
 #include <cmath>
@@ -83,7 +84,8 @@ void auditMoves(const DropletPositions& before, const DropletPositions& previous
 Run simulate(const paper::ParallelCase& cfg, const std::vector<std::string>& branches,
              const Run* reference = nullptr, const Site* fault = nullptr, bool retry_once = false,
              int limit = 500, delay_pilot::Case46* diagnosis = nullptr,
-             delay_pilot::WitnessReplay* replay = nullptr, delay_pilot::ProtocolAudit* audit = nullptr) {
+             delay_pilot::WitnessReplay* replay = nullptr, delay_pilot::ProtocolAudit* audit = nullptr,
+             const delay_pilot::SurveyInput* survey = nullptr) {
     DynamicDag dag(paper::makeProtocol(cfg));
     dag.activateStart({});
     DropletPositions positions, previous;
@@ -91,9 +93,10 @@ Run simulate(const paper::ParallelCase& cfg, const std::vector<std::string>& bra
     UpperLayer upper(dag, chip, {{OperationType::Dispense,{1,1,1}}, {OperationType::Mix,{3,3,3}},
                     {OperationType::Detect,{3,3,2}}}, positions,
                     {{OperationType::Output,cfg.outputPort()}, {OperationType::Waste,cfg.wastePort()}},
-                    paper::sourcePorts(cfg));
+                    survey ? survey->ports : paper::sourcePorts(cfg));
     Router router(cfg.chip_side, cfg.chip_side, positions, 2, CostFieldMode::WaitForLatest,
-                  1, PairRecoveryMode::OnRepetition, audit ? audit->mode : RoutingMode::CostField);
+                  1, PairRecoveryMode::OnRepetition, survey ? RoutingMode::ProtocolPibt :
+                  audit ? audit->mode : RoutingMode::CostField);
     const auto outcomes = paper::feedbackFor(branches);
     Run run;
     delay_pilot::limitHits = 0;
@@ -111,6 +114,8 @@ Run simulate(const paper::ParallelCase& cfg, const std::vector<std::string>& bra
     std::map<int, int> active;
     int completed = 0;
     for (int step = 1; step <= limit && !loop.allDone(); ++step) {
+        if (survey && survey->switchAfter > 0 && step == survey->switchAfter + 1)
+            StallObserver::activate(router, survey->recovery);
         const auto before = positions;
         delay_pilot::retry.reset();
         delay_pilot::accepted = false;
@@ -121,7 +126,9 @@ Run simulate(const paper::ParallelCase& cfg, const std::vector<std::string>& bra
         delay_pilot::costPrefix = audit && step <= audit->prefixEnd;
         RouteDecisionTrace watched{3};
         const bool sample = audit && audit->diagnostic && step == 129;
+        StallObserver::current = survey ? survey->monitor : nullptr;
         auto report = loop.step(diagnosis ? &diagnosis->decision : sample ? &watched : nullptr);
+        StallObserver::current = nullptr;
         delay_pilot::costPrefix = false;
         if (sample && before.count(3) && before.count(4)) {
             auto& output = *audit->diagnostic;
@@ -166,7 +173,7 @@ Run simulate(const paper::ParallelCase& cfg, const std::vector<std::string>& bra
                 require(pulse.positions == base.positions && pulse.starts == base.starts &&
                         pulse.completions == base.completions, "mismatched prefix");
         }
-        if (!fault) run.pulses.push_back(std::move(pulse));
+        if (!fault || survey) run.pulses.push_back(std::move(pulse));
         for (const auto& task : report.routing_tasks) {
             require(active.emplace(task.droplet, task.operation).second, "duplicate route");
             run.destination[task.droplet] = dag.operation(task.operation).spec_id;
@@ -299,10 +306,15 @@ void probeOwners(std::ostream& out, int groups, int pct, int seed, bool focus) {
 }
 #include "search_trials.inc"
 #include "protocol_trials.inc"
+#include "survey.inc"
 }  // namespace
 
 int main(int argc, char** argv) {
     try {
+        if (argc == 5 && std::string(argv[1]) == "--survey") {
+            surveyStalls(argv[2], argv[3], std::stoi(argv[4]));
+            return 0;
+        }
         if (argc == 4 && std::string(argv[1]) == "--compare-routing") {
             compareProtocol(argv[2], std::stoi(argv[3]), true);
             return 0;
