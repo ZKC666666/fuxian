@@ -23,9 +23,16 @@ struct StallObserver {
     int first = 0;
     int special = 0;
 
-    static void activate(Router& r, RoutingMode next) {
+    static std::array<int,2> orderedPair(const Router& r) {
+        return r.ordered_pair_.value_or(std::array<int,2>{});
+    }
+
+    static void activate(Router& r, RoutingMode next, YieldOrder order) {
         if (r.routing_mode_ != RoutingMode::ProtocolPibt || !r.pending_.empty())
             throw std::logic_error("invalid recovery handoff");
+        if (order != YieldOrder::Independent && next != RoutingMode::ProtocolSolo)
+            throw std::logic_error("ordered yield requires single-agent routing");
+        r.yield_order_ = order;
         r.routing_mode_ = next;
         r.detours_.clear();
     }

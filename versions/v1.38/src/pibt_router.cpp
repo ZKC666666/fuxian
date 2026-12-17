@@ -29,8 +29,23 @@ PibtGate Router::pibtGate() const {
     return PibtGate::Eligible;
 }
 
+// Use the same online detector as the joint planner. Only the waiting agent's
+// candidate set changes. The leader still uses ordinary single-agent detours.
+void Router::updateOrderedPair(const Occupancy& occupied) {
+    if (ordered_pair_ && tasks_.count(ordered_pair_->front()) &&
+        tasks_.count(ordered_pair_->back())) return;
+    ++pair_tick_;
+    ordered_pair_ = mutuallyBlockedPair(occupied);
+    if (!ordered_pair_) return;
+    auto& [leader, waiter] = *ordered_pair_;
+    if ((leader < waiter) != (yield_order_ == YieldOrder::LowerFirst))
+        std::swap(leader, waiter);
+    detours_.erase(waiter);
+}
+
 void Router::planPibt(const Occupancy& occupied, RouteDecisionTrace* trace) {
     used_pibt_ = true;
+    if (yield_order_ != YieldOrder::Independent) updateOrderedPair(occupied);
     std::vector<DropletId> order;
     order.reserve(tasks_.size());
     for (const auto& [droplet, task] : tasks_) {
@@ -82,6 +97,11 @@ void Router::planPibt(const Occupancy& occupied, RouteDecisionTrace* trace) {
             candidates.push_back({next, present == droplet ? 0 : present});
             if (watched) trace->candidates.push_back({next, {}, field[cell]});
         };
+        if (ordered_pair_ && droplet == ordered_pair_->back()) {
+            consider(current);
+            if (candidates.empty()) throw std::logic_error("ordered wait is unsafe");
+            continue;
+        }
         for (const auto next : neighbors(current)) consider(next);
         consider(current);
         std::stable_sort(candidates.begin(), candidates.end(), [&](PibtCandidate left, PibtCandidate right) {

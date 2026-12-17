@@ -115,13 +115,14 @@ Run simulate(const paper::ParallelCase& cfg, const std::vector<std::string>& bra
     int completed = 0;
     for (int step = 1; step <= limit && !loop.allDone(); ++step) {
         if (survey && survey->switchAfter > 0 && step == survey->switchAfter + 1)
-            StallObserver::activate(router, survey->recovery);
+            StallObserver::activate(router, survey->recovery, survey->order);
         const auto before = positions;
         delay_pilot::retry.reset();
         delay_pilot::accepted = false;
         if (retry_once && step == fault->step + 1) delay_pilot::retry = fault->move;
         if (replay && step>128 && step<=135) delay_pilot::witness = &replay->pulses.at(step);
         const auto searches = router.pairSearches();
+        const auto detours = router.detourSearches();
         delay_pilot::routingNs = -1;
         delay_pilot::costPrefix = audit && step <= audit->prefixEnd;
         RouteDecisionTrace watched{3};
@@ -141,6 +142,11 @@ Run simulate(const paper::ParallelCase& cfg, const std::vector<std::string>& bra
                        << ',' << delay_pilot::xy(c.point) << ',' << c.rejection << ',' << c.cost << '\n';
         }
         if (delay_pilot::routingNs >= 0) run.routing.record(delay_pilot::routingNs);
+        if (survey && survey->decisions && delay_pilot::routingNs >= 0) {
+            const auto [leader, waiter] = StallObserver::orderedPair(router);
+            survey->decisions->push_back({step, delay_pilot::routingNs, leader, waiter,
+                router.detourSearches()-detours, router.crossStepLast().expansions});
+        }
         if (router.pairSearches() > searches) {
             if (run.first_search < 0) run.first_search = step;
             run.search.record(delay_pilot::routingNs);
@@ -307,10 +313,15 @@ void probeOwners(std::ostream& out, int groups, int pct, int seed, bool focus) {
 #include "search_trials.inc"
 #include "protocol_trials.inc"
 #include "survey.inc"
+#include "ordered_trials.inc"
 }  // namespace
 
 int main(int argc, char** argv) {
     try {
+        if (argc == 4 && std::string(argv[1]) == "--ordered") {
+            compareYield(argv[2],std::stoi(argv[3]));
+            return 0;
+        }
         if (argc == 5 && std::string(argv[1]) == "--survey") {
             surveyStalls(argv[2], argv[3], std::stoi(argv[4]));
             return 0;

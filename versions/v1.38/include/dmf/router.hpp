@@ -42,6 +42,7 @@ using TerminalBatchPlan = std::vector<std::vector<MoveCommand>>;
 enum class CostFieldMode { Asynchronous, WaitForLatest };
 enum class PairRecoveryMode { OnRepetition, Early, EarlyWithRetry };
 enum class RoutingMode { CostField, Pibt, PibtCrossStep, ProtocolPibt, ProtocolSolo, ProtocolCross };
+enum class YieldOrder { Independent, LowerFirst, HigherFirst };
 enum class PibtGate { Eligible, Reserved, SharedTarget, Special };
 
 struct RouteCandidateTrace {
@@ -174,6 +175,9 @@ private:
     std::map<DropletId, DetourState> detours_;
     using PairState = std::array<Point, 4>;  // Two current positions, then two previous positions.
     using DropletPair = std::array<DropletId, 2>;
+    YieldOrder yield_order_ = YieldOrder::Independent;
+    std::optional<DropletPair> ordered_pair_;
+    void updateOrderedPair(const Occupancy& occupied);
     using YieldStep = std::array<MoveCommand, 3>;
     using RouteClock = std::chrono::steady_clock;
     using LocalPositions = std::array<Point, 3>;

@@ -99,6 +99,7 @@ target_include_directories(dmf_core PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}")
 add_executable(protocol_delay pilot.cpp "${snapshot}/src/paper_parallel_case.cpp")
 set_property(SOURCE pilot.cpp APPEND PROPERTY OBJECT_DEPENDS
     "${CMAKE_CURRENT_SOURCE_DIR}/survey.inc"
+    "${CMAKE_CURRENT_SOURCE_DIR}/ordered_trials.inc"
     "${CMAKE_CURRENT_SOURCE_DIR}/stall_observer.hpp"
     "${CMAKE_CURRENT_SOURCE_DIR}/survey_input.hpp"
     "${CMAKE_CURRENT_SOURCE_DIR}/protocol_trials.inc"
