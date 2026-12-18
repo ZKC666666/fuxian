@@ -10,6 +10,7 @@
 #include "impact_trace.hpp"
 #include "priority_score.hpp"
 #include "conflict_order.hpp"
+#include "blockage_probe.hpp"
 #include <iomanip>
 
 #include <algorithm>
@@ -322,10 +323,15 @@ void probeOwners(std::ostream& out, int groups, int pct, int seed, bool focus) {
 #include "impact_trials.inc"
 #include "priority_trials.inc"
 #include "conflict_trials.inc"
+#include "blockage_trials.inc"
 }  // namespace
 
 int main(int argc, char** argv) {
     try {
+        if (argc==3 && std::string(argv[1])=="--diagnose-blockage") {
+            blockage_trials::run(argv[2]);
+            return 0;
+        }
         if (argc==3 && std::string(argv[1])=="--conflicts") {
             conflict_trials::run(argv[2],conflict_trials::Study::Main);
             return 0;

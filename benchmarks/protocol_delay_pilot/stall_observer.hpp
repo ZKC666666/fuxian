@@ -19,6 +19,23 @@ struct StallObserver {
 
     inline static thread_local StallObserver* current = nullptr;
     static const auto& liveTasks(const Router& r) { return r.tasks_; }
+    static int fieldCost(const Router& r,int id,Point p) {
+        const auto key=std::make_pair(r.index(r.tasks_.at(id).target),r.reservedFor(id));
+        return r.fields_.at(key).at(r.index(p));
+    }
+    static const auto& previous(const Router& r) { return r.previous_positions_; }
+    static int restrictedBy(const Router& r,int id,Point p) {
+        if (r.blocked_.at(r.index(p))) return -1;
+        return r.upcomingBlocks(p,r.reservedFor(id)) ? r.upcomingRegion(p) : 0;
+    }
+    static int stationary(const Router& r,int id) {
+        const auto it=r.detours_.find(id);
+        return it==r.detours_.end() ? -1 : it->second.stationary;
+    }
+    static void diagnosticOrder(Router& r,YieldOrder order) {
+        if (!r.pending_.empty()) throw std::logic_error("order changed after planning");
+        r.yield_order_=order;
+    }
     std::map<int, int> since;
     std::vector<Sample> events;
     int first = 0;

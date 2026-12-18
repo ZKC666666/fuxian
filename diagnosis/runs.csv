@@ -1,0 +1,11 @@
+variant,arm,finish,arrive22,arrive27
+draw0,third,-1,0,0
+draw0,two,128,13,44
+draw0,higher,128,41,38
+draw0,free,-1,0,0
+draw0,independent,128,29,38
+draw1,third,-1,0,0
+draw1,two,131,13,44
+draw1,higher,131,41,38
+draw1,free,-1,0,0
+draw1,independent,131,29,38

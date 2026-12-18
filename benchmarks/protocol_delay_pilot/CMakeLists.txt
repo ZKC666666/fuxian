@@ -116,6 +116,8 @@ set_property(SOURCE pilot.cpp APPEND PROPERTY OBJECT_DEPENDS
     "${CMAKE_CURRENT_SOURCE_DIR}/conflict_hook.hpp"
     "${CMAKE_CURRENT_SOURCE_DIR}/conflict_order.hpp"
     "${CMAKE_CURRENT_SOURCE_DIR}/conflict_trials.inc"
+    "${CMAKE_CURRENT_SOURCE_DIR}/blockage_probe.hpp"
+    "${CMAKE_CURRENT_SOURCE_DIR}/blockage_trials.inc"
     "${CMAKE_CURRENT_SOURCE_DIR}/stall_observer.hpp"
     "${CMAKE_CURRENT_SOURCE_DIR}/survey_input.hpp"
     "${CMAKE_CURRENT_SOURCE_DIR}/protocol_trials.inc"
