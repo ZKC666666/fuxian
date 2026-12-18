@@ -1,0 +1,5 @@
+variant,method,first_leader,first_waiter,covered_ticks,arrival22,arrival27,finish
+draw0,ordered,22,27,489,0,0,-1
+draw0,reachable,27,22,0,41,38,128
+draw1,ordered,22,27,489,0,0,-1
+draw1,reachable,27,22,0,41,38,131

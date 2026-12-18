@@ -324,10 +324,15 @@ void probeOwners(std::ostream& out, int groups, int pct, int seed, bool focus) {
 #include "priority_trials.inc"
 #include "conflict_trials.inc"
 #include "blockage_trials.inc"
+#include "reachable_trials.inc"
 }  // namespace
 
 int main(int argc, char** argv) {
     try {
+        if (argc==3 && std::string(argv[1])=="--reachable-yield") {
+            reachable_trials::run(argv[2]);
+            return 0;
+        }
         if (argc==3 && std::string(argv[1])=="--diagnose-blockage") {
             blockage_trials::run(argv[2]);
             return 0;

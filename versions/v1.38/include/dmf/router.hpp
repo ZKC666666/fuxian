@@ -42,7 +42,7 @@ using TerminalBatchPlan = std::vector<std::vector<MoveCommand>>;
 enum class CostFieldMode { Asynchronous, WaitForLatest };
 enum class PairRecoveryMode { OnRepetition, Early, EarlyWithRetry };
 enum class RoutingMode { CostField, Pibt, PibtCrossStep, ProtocolPibt, ProtocolSolo, ProtocolCross };
-enum class YieldOrder { Independent, LowerFirst, HigherFirst };
+enum class YieldOrder { Independent, LowerFirst, HigherFirst, Reachable };
 enum class PibtGate { Eligible, Reserved, SharedTarget, Special };
 
 struct RouteCandidateTrace {
@@ -177,6 +177,9 @@ private:
     using DropletPair = std::array<DropletId, 2>;
     YieldOrder yield_order_ = YieldOrder::Independent;
     std::optional<DropletPair> ordered_pair_;
+    std::vector<Point> yield_path_;  // Reverse order, target first. Never issued directly.
+    bool canLead(DropletId id, const Occupancy& occupied);
+    bool selectReachableLeader(DropletPair& pair, const Occupancy& occupied);
     void updateOrderedPair(const Occupancy& occupied);
     using YieldStep = std::array<MoveCommand, 3>;
     using RouteClock = std::chrono::steady_clock;
@@ -287,6 +290,8 @@ private:
                                            const Occupancy& occupied);
     std::optional<Point> nextDetourMove(DropletId droplet, Point target,
                                          int allowed_region, const Occupancy& occupied);
+    std::vector<Point> soloPath(DropletId id, Point target, int allowed_region,
+                                const Occupancy& occupied) const;
     bool recoverPair(Occupancy& occupied, RouteDecisionTrace* trace);
     PibtGate pibtGate() const;
     bool protocolPibt() const;

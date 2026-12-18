@@ -22,6 +22,8 @@ struct Probe {
     int restoreStep=13;
     int last=0;
     int samePair=0,blockedSteps=0;
+    int pairedTicks=0,coveredTicks=0,crossRequests=0;
+    std::array<int,2> firstPair{};
     std::array<int,2> previousPair{};
 
     void before(Router& r,int step) const {
@@ -50,11 +52,14 @@ struct Probe {
         const auto pair=StallObserver::orderedPair(r);
         const auto& tasks=StallObserver::liveTasks(r);
         if (!output) {
+            crossRequests+=r.crossStepLast().pair_requests;
             const bool ordered=r.usedPibtLastStep() && pair[0] && tasks.count(pair[0]) && tasks.count(pair[1]);
             const bool covered=ordered && std::max(
                 std::abs(tasks.at(pair[0]).target.x-positions.at(pair[1]).x),
                 std::abs(tasks.at(pair[0]).target.y-positions.at(pair[1]).y))<2;
             samePair=ordered ? (previousPair==pair?samePair+1:1) : 0;
+            if (ordered && pairedTicks++==0) firstPair=pair;
+            if (covered) ++coveredTicks;
             blockedSteps=covered ? (previousPair==pair?blockedSteps+1:1) : 0;
             previousPair=pair;
             return;

@@ -1,0 +1,6 @@
+reference,test,recovered,lost,both_timeout,matched,faster,tied,slower,saved
+ordered,solo,21,0,0,43,0,43,0,0
+ordered,reachable,21,0,0,43,0,43,0,0
+ordered,cross,10,10,11,33,5,28,0,52
+solo,reachable,0,0,0,64,1,50,13,-70
+reachable,cross,0,21,0,43,13,29,1,1

@@ -466,7 +466,18 @@ std::optional<Point> Router::nextDetourMove(DropletId droplet, Point target,
 
     // Search for this droplet only, with all other positions held at this snapshot.
     ++detour_searches_;
-    const int start = index(current);
+    detour.remaining = soloPath(droplet, target, allowed_region, occupied);
+    if (detour.remaining.empty()) return std::nullopt;
+    return detour.remaining.back();
+}
+
+std::vector<Point> Router::soloPath(DropletId id, Point target, int allowed_region,
+                                    const Occupancy& occupied) const {
+    const auto allowed = [&](Point p) {
+        return legal(p, id, occupied) && !upcomingBlocks(p, allowed_region);
+    };
+    if (!allowed(target)) return {};
+    const int start = index(positions_.at(id));
     const int goal = index(target);
     std::vector<int> parent(blocked_.size(), -1);
     std::queue<int> frontier;
@@ -481,11 +492,12 @@ std::optional<Point> Router::nextDetourMove(DropletId droplet, Point target,
             frontier.push(index(next));
         }
     }
-    if (parent[goal] == -1 || goal == start) return std::nullopt;
+    if (parent[goal] == -1 || goal == start) return {};
+    std::vector<Point> path;
     for (int cell = goal; cell != start; cell = parent[cell]) {
-        detour.remaining.push_back({cell % width_, cell / width_});
+        path.push_back({cell % width_, cell / width_});
     }
-    return detour.remaining.back();
+    return path;
 }
 
 void Router::waitForCostFieldUpdates() {

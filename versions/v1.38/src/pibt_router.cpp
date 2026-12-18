@@ -29,17 +29,59 @@ PibtGate Router::pibtGate() const {
     return PibtGate::Eligible;
 }
 
+// A path proves reachability only for this snapshot. Reuse it if the leader
+// can still join the path and all remaining cells are still safe.
+bool Router::canLead(DropletId id, const Occupancy& occupied) {
+    const auto here = positions_.at(id);
+    const auto goal = tasks_.at(id).target;
+    const int module = reservedFor(id);
+    if (!yield_path_.empty() && yield_path_.front() == goal) {
+        if (yield_path_.back() == here) yield_path_.pop_back();
+        const auto valid = [&](Point q) {
+            return legal(q, id, occupied) && !upcomingBlocks(q, module);
+        };
+        if (!yield_path_.empty()) {
+            const auto next = yield_path_.back();
+            if (std::abs(here.x-next.x) + std::abs(here.y-next.y) == 1 &&
+                std::all_of(yield_path_.begin(), yield_path_.end(), valid)) return true;
+        }
+    }
+    yield_path_ = soloPath(id, goal, module, occupied);
+    return !yield_path_.empty();
+}
+
+bool Router::selectReachableLeader(DropletPair& pair, const Occupancy& occupied) {
+    if (canLead(pair[0], occupied)) return true;
+    if (!canLead(pair[1], occupied)) return false;
+    std::swap(pair[0], pair[1]);
+    return true;
+}
+
 // Use the same online detector as the joint planner. Only the waiting agent's
 // candidate set changes. The leader still uses ordinary single-agent detours.
 void Router::updateOrderedPair(const Occupancy& occupied) {
+    const bool reachable = yield_order_ == YieldOrder::Reachable;
     if (ordered_pair_ && tasks_.count(ordered_pair_->front()) &&
-        tasks_.count(ordered_pair_->back())) return;
+        tasks_.count(ordered_pair_->back())) {
+        if (reachable) {
+            const auto previous = ordered_pair_->front();
+            if (!selectReachableLeader(*ordered_pair_, occupied)) ordered_pair_.reset();
+            else if (ordered_pair_->front() != previous) detours_.erase(previous);
+        }
+        return;
+    }
+    yield_path_.clear();
     ++pair_tick_;
     ordered_pair_ = mutuallyBlockedPair(occupied);
     if (!ordered_pair_) return;
     auto& [leader, waiter] = *ordered_pair_;
-    if ((leader < waiter) != (yield_order_ == YieldOrder::LowerFirst))
+    const bool lower_first = reachable || yield_order_ == YieldOrder::LowerFirst;
+    if ((leader < waiter) != lower_first)
         std::swap(leader, waiter);
+    if (reachable && !selectReachableLeader(*ordered_pair_, occupied)) {
+        ordered_pair_.reset();
+        return;
+    }
     detours_.erase(waiter);
 }
 
