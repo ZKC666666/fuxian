@@ -148,6 +148,7 @@ Measurement measure(const Input& in, const YieldArm& method, Pause pause, Files&
         return pause.observe(m,step,log);
     });
     for (int step=1; step<=500; ++step) {
+        if (decision_probe::current) decision_probe::current->step=step;
         if (step==in.handoff+1) StallObserver::activate(router,method.mode,method.order);
         const auto before=positions;
         if (probe) probe->before(router,step);

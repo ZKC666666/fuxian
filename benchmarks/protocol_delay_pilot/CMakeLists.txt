@@ -38,7 +38,6 @@ string(REPLACE "${witness_anchor}" "        if (delay_pilot::witness) {
 ${witness_anchor}" source "${source}")
 string(REPLACE "if (pibt_gate_ == PibtGate::Eligible)"
   "if (!delay_pilot::costPrefix && pibt_gate_ == PibtGate::Eligible)" source "${source}")
-file(WRITE "${CMAKE_CURRENT_BINARY_DIR}/router.cpp" "#include \"retry_choice.hpp\"\n${source}")
 set(pair "${snapshot}/src/pair_recovery.cpp")
 set(loop "${snapshot}/src/execution_loop.cpp")
 set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS "${pair}" "${loop}")
@@ -50,6 +49,17 @@ function(replace_checked name anchor replacement)
   string(REPLACE "${anchor}" "${replacement}" result "${${name}}")
   set(${name} "${result}" PARENT_SCOPE)
 endfunction()
+set(search_end "    if (detour.remaining.empty()) return std::nullopt;")
+replace_checked(source "${search_end}"
+  "    if (used_pibt_ && usesDetours()) decision_probe::afterSearch(droplet, immediate, detour.remaining);
+${search_end}")
+file(WRITE "${CMAKE_CURRENT_BINARY_DIR}/router.cpp" "#include \"retry_choice.hpp\"\n#include \"decision_probe.hpp\"\n${source}")
+set(transfer "${snapshot}/src/priority_transfer.cpp")
+set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS "${transfer}")
+file(READ "${transfer}" transfer_source)
+replace_checked(transfer_source "            tryRoot(i);"
+  "            if (!decision_probe::omit(agents[i].droplet,true)) tryRoot(i);")
+file(WRITE "${CMAKE_CURRENT_BINARY_DIR}/priority_transfer.cpp" "#include \"decision_probe.hpp\"\n${transfer_source}")
 file(READ "${pair}" pair_source)
 replace_checked(pair_source "if (!upcoming_blockages_.empty() || !evacuation_targets_.empty())"
   "if (!evacuation_targets_.empty() || (!upcoming_blockages_.empty() &&
@@ -98,9 +108,9 @@ replace_checked(pibt_source "const auto assigned = assignPibtStep(agents, geomet
   "auto assigned = assignPibtStep(agents, geometry_);
     if (assigned.complete && conflict::current) (*conflict::current)(agents, geometry_, assigned);")
 file(WRITE "${CMAKE_CURRENT_BINARY_DIR}/pibt_router.cpp" "#include \"conflict_hook.hpp\"\n${pibt_source}")
-list(REMOVE_ITEM core_sources src/router.cpp src/pair_recovery.cpp src/execution_loop.cpp src/pibt_router.cpp)
+list(REMOVE_ITEM core_sources src/router.cpp src/pair_recovery.cpp src/execution_loop.cpp src/pibt_router.cpp src/priority_transfer.cpp)
 list(TRANSFORM core_sources PREPEND "${snapshot}/")
-foreach(unit router pair_recovery execution_loop pibt_router)
+foreach(unit router pair_recovery execution_loop pibt_router priority_transfer)
   list(APPEND core_sources "${CMAKE_CURRENT_BINARY_DIR}/${unit}.cpp")
 endforeach()
 set_property(TARGET dmf_core PROPERTY SOURCES "${core_sources}")
@@ -122,6 +132,7 @@ set_property(SOURCE pilot.cpp APPEND PROPERTY OBJECT_DEPENDS
     "${CMAKE_CURRENT_SOURCE_DIR}/dependency_trials.inc"
     "${CMAKE_CURRENT_SOURCE_DIR}/inheritance_trials.inc"
     "${CMAKE_CURRENT_SOURCE_DIR}/hybrid_trials.inc"
+    "${CMAKE_CURRENT_SOURCE_DIR}/decision_trials.inc"
     "${CMAKE_CURRENT_SOURCE_DIR}/dependency_snapshot.hpp"
     "${CMAKE_CURRENT_SOURCE_DIR}/stall_observer.hpp"
     "${CMAKE_CURRENT_SOURCE_DIR}/survey_input.hpp"

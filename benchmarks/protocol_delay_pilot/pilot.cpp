@@ -12,6 +12,7 @@
 #include "conflict_order.hpp"
 #include "blockage_probe.hpp"
 #include "dependency_snapshot.hpp"
+#include "decision_probe.hpp"
 #include <iomanip>
 
 #include <algorithm>
@@ -329,10 +330,15 @@ void probeOwners(std::ostream& out, int groups, int pct, int seed, bool focus) {
 #include "dependency_trials.inc"
 #include "inheritance_trials.inc"
 #include "hybrid_trials.inc"
+#include "decision_trials.inc"
 }  // namespace
 
 int main(int argc, char** argv) {
     try {
+        if (argc==3 && std::string(argv[1])=="--decision-impact") {
+            decision_trials::run(argv[2]);
+            return 0;
+        }
         if (argc==3 && (std::string(argv[1])=="--hybrid" || std::string(argv[1])=="--ablation")) {
             hybrid_trials::run(argv[2],std::string(argv[1])=="--ablation");
             return 0;
