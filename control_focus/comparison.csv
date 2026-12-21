@@ -1,0 +1,6 @@
+group,test,ref,both,recovered,lost,faster,equal,slower,saved,ref_steps,saved_pct
+all,B,A,0,28,0,0,0,0,0,0,
+all,C,B,28,0,0,6,12,10,-136,4257,-3.1947
+all,A,D,0,0,28,0,0,0,0,0,
+all,B,D,28,0,0,11,6,11,-45,4212,-1.0684
+all,C,D,28,0,0,11,6,11,-181,4212,-4.2972

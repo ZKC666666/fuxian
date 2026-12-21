@@ -45,17 +45,22 @@ std::vector<Input> fresh(int n,int first) {
 struct Output {
     std::ofstream manifest,runs,events,follow,board;
     int serial=0,event=0;
-    explicit Output(const std::filesystem::path& folder)
+    explicit Output(const std::filesystem::path& folder,bool exportBoard=true)
         : manifest(folder/"inputs.csv"),runs(folder/"runs.csv"),events(folder/"grants.csv"),
-          follow(folder/"follow.csv"),board(folder/"snapshot.csv") {
+          follow(folder/"follow.csv") {
         manifest<<"level,layout,variant,n,outcomes,ports\n";
         runs<<"run,level,layout,variant,method,finish,early_commands,early_wait,commands,waits,edges\n";
         events<<"event,run,step,depth,root,a,b,wanted,from_a,to_a,from_b,to_b,suggested,rank_a,rank_b,next_move_a\n";
         follow<<"event,step,a,b,rank_a,rank_b\n";
-        board<<"id,x,y,current,previous,goal,blocked,restricted,cost\n";
+        if (exportBoard) {
+            board.open(folder/"snapshot.csv");
+            require(board.good(),"snapshot output failed");
+            board<<"id,x,y,current,previous,goal,blocked,restricted,cost\n";
+        }
     }
     void check() {
         for (auto* f:{&manifest,&runs,&events,&follow,&board}) {
+            if (f==&board && !board.is_open()) continue;
             f->flush();
             require(f->good(),"incomplete survey output");
         }

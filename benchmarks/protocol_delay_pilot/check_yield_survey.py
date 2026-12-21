@@ -98,7 +98,8 @@ def starts(folder, runs, archived):
     for r in runs:
         r["shifts"] = shifts[r["run"]]
     save(folder/"attempts.csv", attempts)
-    verify(folder, next(e for e in attempts if e["run"] == archived and e["step"] == 495))
+    if archived is not None:
+        verify(folder, next(e for e in attempts if e["run"] == archived and e["step"] == 495))
     return attempts
 
 

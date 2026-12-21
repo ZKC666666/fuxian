@@ -56,6 +56,7 @@ struct Trial {
     int step=0,calls=0,changed=0;
     std::vector<int> first;
     std::ostream* trace=nullptr;
+    std::function<void(int,std::vector<int>&,const Router&)> adjust;
     std::function<void(int,const std::vector<int>&,const Router&)> observe;
 
     conflict::OrderHook bind(bool review,int edge,const Router& router,const DropletPositions& pos,
@@ -107,6 +108,7 @@ struct Trial {
                 }
             }
             if (calls==1) first=order;
+            if (adjust) adjust(step,order,router);
             if (observe) observe(step,order,router);
         };
     }

@@ -334,10 +334,16 @@ void probeOwners(std::ostream& out, int groups, int pct, int seed, bool focus) {
 #include "decision_trials.inc"
 #include "task_priority_trials.inc"
 #include "yield_survey.inc"
+#include "yield_control.inc"
+#include "control_trials.inc"
 }  // namespace
 
 int main(int argc, char** argv) {
     try {
+        if (argc==4 && std::string(argv[1])=="--yield-control") {
+            control_trials::run(argv[2],argv[3]);
+            return 0;
+        }
         if (argc==3 && std::string(argv[1])=="--yield-survey") {
             yield_survey::run(argv[2]);
             return 0;

@@ -1,0 +1,5 @@
+group,arm,n,done,done_steps,interrupted,repeated,starts,returned,protected,swaps,planned,changed,completed,aborted
+all,A,28,0,0,28,28,3411,3163,0,0,0,0,0,0
+all,B,28,28,4331,28,28,333,80,43,47,0,0,0,0
+all,C,28,28,4332,28,28,337,80,45,47,45,71,34,11
+all,D,28,28,4338,28,28,339,84,0,0,0,0,0,0

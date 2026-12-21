@@ -57,10 +57,11 @@ struct Trial {
     std::vector<Event> events;
     std::vector<long long> times;
     int swapLimit=0;
+    Hook afterAssignment;
 
     Hook bind(bool review,int edge,const Router& router,const DropletPositions& positions,
               const DynamicDag& dag,const UpperLayer& upper,const impact::Timeline& log) {
-        if (mode==Mode::Baseline) return {};
+        if (mode==Mode::Baseline) return afterAssignment;
         return [&,this,review,edge](const auto& agents,const auto& geometry,PibtAssignment& assigned) {
             if (mode==Mode::Replay && step!=target.step) return;
             if (mode==Mode::RiskPrefix && swaps>=swapLimit) return;

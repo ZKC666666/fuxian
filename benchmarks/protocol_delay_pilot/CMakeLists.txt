@@ -138,6 +138,8 @@ set_property(SOURCE pilot.cpp APPEND PROPERTY OBJECT_DEPENDS
     "${CMAKE_CURRENT_SOURCE_DIR}/decision_trials.inc"
     "${CMAKE_CURRENT_SOURCE_DIR}/task_priority_trials.inc"
     "${CMAKE_CURRENT_SOURCE_DIR}/yield_survey.inc"
+    "${CMAKE_CURRENT_SOURCE_DIR}/yield_control.inc"
+    "${CMAKE_CURRENT_SOURCE_DIR}/control_trials.inc"
     "${CMAKE_CURRENT_SOURCE_DIR}/dependency_snapshot.hpp"
     "${CMAKE_CURRENT_SOURCE_DIR}/stall_observer.hpp"
     "${CMAKE_CURRENT_SOURCE_DIR}/survey_input.hpp"
