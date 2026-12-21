@@ -7,6 +7,17 @@ namespace conflict {
 using Hook = std::function<void(const std::vector<dmf::PibtAgent>&,
                                 const dmf::DropletGeometry&,dmf::PibtAssignment&)>;
 inline thread_local Hook* current = nullptr;
+using OrderHook=std::function<void(std::vector<int>&)>;
+inline thread_local OrderHook* beforeAssignment=nullptr;
+struct OrderScope {
+    explicit OrderScope(OrderHook& hook) {
+        if (beforeAssignment) throw std::logic_error("nested order experiment");
+        if (hook) beforeAssignment=&hook;
+    }
+    ~OrderScope() { beforeAssignment=nullptr; }
+    OrderScope(const OrderScope&)=delete;
+    OrderScope& operator=(const OrderScope&)=delete;
+};
 
 struct Scope {
     explicit Scope(Hook& hook) {

@@ -104,6 +104,9 @@ get_target_property(core_sources dmf_core SOURCES)
 set(pibt_router "${snapshot}/src/pibt_router.cpp")
 set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS "${pibt_router}")
 file(READ "${pibt_router}" pibt_source)
+replace_checked(pibt_source "    std::vector<PibtAgent> agents;"
+  "    if (conflict::beforeAssignment) (*conflict::beforeAssignment)(order);
+    std::vector<PibtAgent> agents;")
 replace_checked(pibt_source "const auto assigned = assignPibtStep(agents, geometry_);"
   "auto assigned = assignPibtStep(agents, geometry_);
     if (assigned.complete && conflict::current) (*conflict::current)(agents, geometry_, assigned);")
@@ -133,6 +136,7 @@ set_property(SOURCE pilot.cpp APPEND PROPERTY OBJECT_DEPENDS
     "${CMAKE_CURRENT_SOURCE_DIR}/inheritance_trials.inc"
     "${CMAKE_CURRENT_SOURCE_DIR}/hybrid_trials.inc"
     "${CMAKE_CURRENT_SOURCE_DIR}/decision_trials.inc"
+    "${CMAKE_CURRENT_SOURCE_DIR}/task_priority_trials.inc"
     "${CMAKE_CURRENT_SOURCE_DIR}/dependency_snapshot.hpp"
     "${CMAKE_CURRENT_SOURCE_DIR}/stall_observer.hpp"
     "${CMAKE_CURRENT_SOURCE_DIR}/survey_input.hpp"

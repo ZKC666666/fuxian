@@ -109,7 +109,8 @@ Measurement measure(const Input& in, const YieldArm& method, Pause pause, Files&
                     const Measurement* base=nullptr, priority_check::Recorder* recorder=nullptr,
                     conflict::Trial* trial=nullptr, blockage::Probe* probe=nullptr,
                     dependency::Snapshot* snapshot=nullptr,
-                    std::vector<std::pair<int,PriorityTransfer>>* transfers=nullptr) {
+                    std::vector<std::pair<int,PriorityTransfer>>* transfers=nullptr,
+                    task_priority::Trial* ranking=nullptr) {
     const bool review=in.review;
     const int n=in.count, edge=in.side-1;
     DynamicDag dag(review ? flow::makeProtocol(n) : paper::makeProtocol({in.side,in.modules,n}));
@@ -127,6 +128,8 @@ Measurement measure(const Input& in, const YieldArm& method, Pause pause, Files&
     auto& log=result.log;
     auto hook=trial ? trial->bind(review,edge,router,positions,dag,upper,log) : conflict::Hook{};
     const conflict::Scope active(hook);
+    auto rankHook=ranking ? ranking->bind(review,edge,router,positions,dag,upper,log) : conflict::OrderHook{};
+    const conflict::OrderScope rankScope(rankHook);
     const auto outcomes=review ? std::map<std::string,CompletionFeedback>{} : paper::feedbackFor(in.branches());
     int next=1;
     ExecutionLoop loop(dag,upper,router,[&](int id) {
@@ -149,6 +152,7 @@ Measurement measure(const Input& in, const YieldArm& method, Pause pause, Files&
     });
     for (int step=1; step<=500; ++step) {
         if (decision_probe::current) decision_probe::current->step=step;
+        if (ranking) ranking->step=step;
         if (step==in.handoff+1) StallObserver::activate(router,method.mode,method.order);
         const auto before=positions;
         if (probe) probe->before(router,step);
@@ -195,6 +199,7 @@ Measurement measure(const Input& in, const YieldArm& method, Pause pause, Files&
         require(log.heldTicks==pause.length && log.withheld>0,"pause was not applied");
     }
     files.save(in,method.name,pause,log,dag);
+    if (ranking && ranking->record) ranking->record->trace(log,dag);
     result.bypass=router.bypassStats();
     result.searches=router.detourSearches();
     return result;

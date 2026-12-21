@@ -73,11 +73,12 @@ inline double marginal(const std::map<int,Group>& groups, int groupId, int drop,
     return (1-p)*contribution(t.normal)+(p ? p*contribution(t.alternative) : 0.0);
 }
 
-// Only live routing tasks, observed positions, task stages and past idle
-// counts enter the estimator. No outcome vector, command or baseline finish.
+// Online callers use the fixed priors. Only the explicit offline diagnostic
+// supplies outcomes, indexed by the site named in the operation specification.
 inline std::map<int,Score> estimate(int step, bool review, int edge,
         const std::map<int,RoutingTask>& tasks, const DropletPositions& positions,
-        const DynamicDag& dag, const UpperLayer& upper, const impact::Timeline& history) {
+        const DynamicDag& dag, const UpperLayer& upper, const impact::Timeline& history,
+        const std::string* offlineOutcomes=nullptr) {
     std::map<int,Group> groups;
     std::map<int,Score> scores;
     for (const auto& [drop,task] : tasks) {
@@ -98,6 +99,12 @@ inline std::map<int,Score> estimate(int step, bool review, int edge,
         const auto center=task.module_id ? upper.moduleFor(op).center() : task.target;
         const bool retry=dag.blockName(block).find("retry_")==0;
         group.tail=tail(review,retry,type,center,edge,remaining);
+        if (offlineOutcomes && group.tail.probability>0) {
+            const auto& name=dag.operation(op).spec_id;
+            const auto site=std::stoul(name.substr(name.rfind('_')+1));
+            const char branch=offlineOutcomes->at(site);
+            group.tail.probability=(branch==(review?'F':'W')) ? 1.0 : 0.0;
+        }
         if (discard) group.tail={remaining+6,remaining+6,0};
         group.remaining[drop]=d;
         scores[drop]={step,d,wait,d+remaining,id};
