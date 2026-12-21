@@ -139,6 +139,8 @@ bool Router::hasPreviousClearance(Point point) const {
 }
 
 void Router::recordIdleStep() {
+    clearances_.clear();
+    transfers_.clear();
     if (!pending_.empty()) throw std::logic_error("movement feedback is still pending");
     // Without movement, current positions also cover the preceding positions.
     previous_positions_.clear();
@@ -672,6 +674,7 @@ std::vector<MoveCommand> Router::planStep(RouteDecisionTrace* trace) {
     const bool was_pibt = used_pibt_;
     used_pibt_ = false;
     pibt_stats_ = {};
+    transfers_.clear();
     cross_stats_ = {};
     parked_search_.reset();
     if (field_mode_ == CostFieldMode::WaitForLatest) waitForCostFieldUpdates();
@@ -689,6 +692,7 @@ std::vector<MoveCommand> Router::planStep(RouteDecisionTrace* trace) {
             planPibt(occupied, trace);
             return pending_;
         }
+        if (routing_mode_ == RoutingMode::ProtocolInherit) clearances_.clear();
         if (routing_mode_ == RoutingMode::ProtocolCross) cross_request_.reset();
         else if (cross_request_) {
             cross_request_->search.reset();

@@ -41,7 +41,13 @@ using TerminalBatchPlan = std::vector<std::vector<MoveCommand>>;
 
 enum class CostFieldMode { Asynchronous, WaitForLatest };
 enum class PairRecoveryMode { OnRepetition, Early, EarlyWithRetry };
-enum class RoutingMode { CostField, Pibt, PibtCrossStep, ProtocolPibt, ProtocolSolo, ProtocolCross };
+enum class RoutingMode { CostField, Pibt, PibtCrossStep, ProtocolPibt, ProtocolSolo, ProtocolCross, ProtocolInherit };
+
+struct PriorityTransfer {
+    DropletId root, requester, receiver;
+    Point wanted, proposed, baseline;
+    int depth;
+};
 enum class YieldOrder { Independent, LowerFirst, HigherFirst, Reachable };
 enum class PibtGate { Eligible, Reserved, SharedTarget, Special };
 
@@ -119,6 +125,7 @@ public:
     bool usedPibtLastStep() const { return used_pibt_; }
     PibtGate lastPibtGate() const { return pibt_gate_; }
     PibtStepStats pibtLastStep() const { return pibt_stats_; }
+    const auto& transfersLastStep() const { return transfers_; }
     const CrossStepStats& crossStepLast() const { return cross_stats_; }
     const std::set<int>& activationHolds() const { return activation_holds_; }
     const std::map<DropletId, int>& crossingModules() const {
@@ -172,6 +179,17 @@ private:
     bool used_pibt_ = false;
     PibtGate pibt_gate_ = PibtGate::Eligible;
     PibtStepStats pibt_stats_;
+    class ChainPlanner;
+    struct Clearance {
+        DropletId requester;
+        Point from, wanted, expected;
+        int requester_operation, receiver_operation;
+        std::uint64_t expires;
+    };
+    std::map<DropletId,Clearance> clearances_;
+    std::vector<PriorityTransfer> transfers_;
+    void inheritPriority(std::vector<PibtAgent>& agents);
+    void rememberClearance(const PibtAssignment& assigned, const std::vector<PibtAgent>& agents);
     std::map<DropletId, DetourState> detours_;
     using PairState = std::array<Point, 4>;  // Two current positions, then two previous positions.
     using DropletPair = std::array<DropletId, 2>;

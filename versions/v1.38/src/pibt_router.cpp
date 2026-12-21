@@ -8,7 +8,7 @@ namespace dmf {
 
 bool Router::protocolPibt() const {
     return routing_mode_ == RoutingMode::ProtocolPibt || routing_mode_ == RoutingMode::ProtocolSolo ||
-           routing_mode_ == RoutingMode::ProtocolCross;
+           routing_mode_ == RoutingMode::ProtocolCross || routing_mode_ == RoutingMode::ProtocolInherit;
 }
 
 int Router::reservedFor(DropletId id) const {
@@ -158,9 +158,11 @@ void Router::planPibt(const Occupancy& occupied, RouteDecisionTrace* trace) {
         }
     }
 
+    if (routing_mode_ == RoutingMode::ProtocolInherit) inheritPriority(agents);
     const auto assigned = assignPibtStep(agents, geometry_);
     pibt_stats_ = assigned.stats;
     if (!assigned.complete) throw std::logic_error("PIBT could not assign a safe waiting or movement step");
+    if (routing_mode_ == RoutingMode::ProtocolInherit) rememberClearance(assigned,agents);
     for (std::size_t i = 0; i < agents.size(); ++i) {
         const auto& agent = agents[i];
         pending_.push_back({agent.droplet, agent.current, assigned.destinations[i]});

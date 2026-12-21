@@ -11,9 +11,11 @@ struct Snapshot {
     int run;
     int last = 0, calls = 0, special = 0, commands = 0, waits = 0;
     int inheritances = 0, backtracks = 0;
+    int firstStep = 1;
+    std::ostream* paths = nullptr;
 
     void capture(const Router& router, int step) {
-        if (last == step) return;
+        if (step < firstStep || last == step) return;
         last = step;
         ++calls;
         if (!router.usedPibtLastStep()) {
@@ -38,6 +40,12 @@ struct Snapshot {
             const Point to = targets.count(id) ? targets.at(id) : p;
             const Point goal = live.count(id) ? live.at(id).target : Point{-1,-1};
             const bool waiting = targets.count(id) && p == to;
+            if (waiting && paths) {
+                const auto path=StallObserver::frozenDetour(router,id);
+                *paths<<run<<','<<id<<','<<path.size()<<','<<p.x<<'/'<<p.y;
+                for (auto it=path.rbegin();it!=path.rend();++it) *paths<<' '<<it->x<<'/'<<it->y;
+                *paths<<'\n';
+            }
             out << run << ',' << step << ',' << id << ',' << p.x << ',' << p.y << ','
                 << old.x << ',' << old.y << ',' << to.x << ',' << to.y << ','
                 << goal.x << ',' << goal.y << ',' << waiting;

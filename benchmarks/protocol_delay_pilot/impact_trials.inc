@@ -106,7 +106,8 @@ struct Measurement {
 Measurement measure(const Input& in, const YieldArm& method, Pause pause, Files& files,
                     const Measurement* base=nullptr, priority_check::Recorder* recorder=nullptr,
                     conflict::Trial* trial=nullptr, blockage::Probe* probe=nullptr,
-                    dependency::Snapshot* snapshot=nullptr) {
+                    dependency::Snapshot* snapshot=nullptr,
+                    std::vector<std::pair<int,PriorityTransfer>>* transfers=nullptr) {
     const bool review=in.review;
     const int n=in.count, edge=in.side-1;
     DynamicDag dag(review ? flow::makeProtocol(n) : paper::makeProtocol({in.side,in.modules,n}));
@@ -153,6 +154,11 @@ Measurement measure(const Input& in, const YieldArm& method, Pause pause, Files&
             delay_pilot::routingNs=-1;
         }
         const auto report=loop.step();
+        if (transfers && !report.moves.empty()) {
+            for (size_t i=0;i<report.moves.size();++i)
+                require(report.moves[i].to==report.observed.at(i).observed,"unexpected fault in ideal run");
+            for (const auto& event:router.transfersLastStep()) transfers->emplace_back(step,event);
+        }
         if (trial && delay_pilot::routingNs>=0) trial->times.push_back(delay_pilot::routingNs);
         auditMoves(before,previous,report,in.side);
         previous=before;

@@ -21,6 +21,9 @@ struct StallObserver {
     static const auto& liveTasks(const Router& r) { return r.tasks_; }
     static const auto& planned(const Router& r) { return r.pending_; }
     static const auto& positions(const Router& r) { return r.positions_; }
+    static std::vector<Point> frozenDetour(const Router& r, int id) {
+        return r.soloPath(id,r.tasks_.at(id).target,r.reservedFor(id),r.occupancy());
+    }
     static int candidateCost(const Router& r, int id, Point q) {
         if (!r.contains(q)) return -1;
         if (r.blocked_.at(r.index(q))) return -2;
