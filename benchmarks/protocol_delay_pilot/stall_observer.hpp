@@ -19,6 +19,15 @@ struct StallObserver {
 
     inline static thread_local StallObserver* current = nullptr;
     static const auto& liveTasks(const Router& r) { return r.tasks_; }
+    static const auto& planned(const Router& r) { return r.pending_; }
+    static const auto& positions(const Router& r) { return r.positions_; }
+    static int candidateCost(const Router& r, int id, Point q) {
+        if (!r.contains(q)) return -1;
+        if (r.blocked_.at(r.index(q))) return -2;
+        if (r.upcomingBlocks(q,r.reservedFor(id))) return -3;
+        const int cost = fieldCost(r,id,q);
+        return cost == std::numeric_limits<int>::max() ? -4 : cost;
+    }
     static int fieldCost(const Router& r,int id,Point p) {
         const auto key=std::make_pair(r.index(r.tasks_.at(id).target),r.reservedFor(id));
         return r.fields_.at(key).at(r.index(p));

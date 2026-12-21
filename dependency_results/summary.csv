@@ -1,0 +1,3 @@
+method,inputs,done,with_cycle,with_group,with_multiple,with_pair4,max_pair,commands,waits,current,history,planned,clear,no_descent,single,multiple,different,simultaneous,same_goal,inactive,other_goal,cycle_steps,cycle_waits,group_steps
+basic,64,33,21,23,8,21,495,108681,48826,47732,1005,89,0,0,42907,895,3930,1861,250,13615,29939,10318,20636,11206
+solo,64,64,21,23,9,20,29,68639,5301,4164,1042,95,0,0,3822,19,323,59,309,789,2749,442,884,450

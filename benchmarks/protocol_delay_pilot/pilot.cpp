@@ -11,6 +11,7 @@
 #include "priority_score.hpp"
 #include "conflict_order.hpp"
 #include "blockage_probe.hpp"
+#include "dependency_snapshot.hpp"
 #include <iomanip>
 
 #include <algorithm>
@@ -325,10 +326,15 @@ void probeOwners(std::ostream& out, int groups, int pct, int seed, bool focus) {
 #include "conflict_trials.inc"
 #include "blockage_trials.inc"
 #include "reachable_trials.inc"
+#include "dependency_trials.inc"
 }  // namespace
 
 int main(int argc, char** argv) {
     try {
+        if (argc==3 && std::string(argv[1])=="--dependencies") {
+            dependency_trials::run(argv[2]);
+            return 0;
+        }
         if (argc==3 && std::string(argv[1])=="--reachable-yield") {
             reachable_trials::run(argv[2]);
             return 0;

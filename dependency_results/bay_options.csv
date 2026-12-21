@@ -1,0 +1,11 @@
+run,drop,direction,cost,lower,current,history,planned
+1,1,right,3,1,2,2,2
+1,1,left,5,0,,,
+1,2,right,5,0,,,
+1,2,left,3,1,1,1,1
+1,2,up,5,0,,,
+2,1,right,3,1,2,2,2
+2,1,left,5,0,,,
+2,2,right,5,0,,,
+2,2,left,3,1,1,1,1
+2,2,up,5,0,3,3,3

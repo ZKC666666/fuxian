@@ -105,7 +105,8 @@ struct Measurement {
 
 Measurement measure(const Input& in, const YieldArm& method, Pause pause, Files& files,
                     const Measurement* base=nullptr, priority_check::Recorder* recorder=nullptr,
-                    conflict::Trial* trial=nullptr, blockage::Probe* probe=nullptr) {
+                    conflict::Trial* trial=nullptr, blockage::Probe* probe=nullptr,
+                    dependency::Snapshot* snapshot=nullptr) {
     const bool review=in.review;
     const int n=in.count, edge=in.side-1;
     DynamicDag dag(review ? flow::makeProtocol(n) : paper::makeProtocol({in.side,in.modules,n}));
@@ -136,6 +137,7 @@ Measurement measure(const Input& in, const YieldArm& method, Pause pause, Files&
     },[&](const MoveCommand& m,int step){
         if (recorder) recorder->snapshot(step,review,edge,router,positions,dag,upper,log);
         if (probe) probe->record(router,positions,step);
+        if (snapshot) snapshot->capture(router,step);
         if (m.from==m.to) {
             const auto reason=StallObserver::waitReason(router,m.droplet);
             ++log.reasons[m.droplet].at(static_cast<size_t>(reason));
