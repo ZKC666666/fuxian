@@ -333,10 +333,15 @@ void probeOwners(std::ostream& out, int groups, int pct, int seed, bool focus) {
 #include "hybrid_trials.inc"
 #include "decision_trials.inc"
 #include "task_priority_trials.inc"
+#include "yield_survey.inc"
 }  // namespace
 
 int main(int argc, char** argv) {
     try {
+        if (argc==3 && std::string(argv[1])=="--yield-survey") {
+            yield_survey::run(argv[2]);
+            return 0;
+        }
         if (argc==3 && std::string(argv[1])=="--task-audit") {
             task_priority_trials::audit(argv[2]);
             return 0;
