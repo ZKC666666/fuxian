@@ -1,0 +1,7 @@
+sample,reference,recovered,lost,both_timeout,matched,faster,tied,slower,saved
+old,basic,31,0,0,33,2,23,8,-17
+old,solo,0,0,0,64,23,30,11,274
+old,inherit,21,0,0,43,4,31,8,-6
+new,basic,42,0,0,22,2,15,5,-2
+new,solo,7,0,0,57,29,19,9,458
+new,inherit,24,0,0,40,4,30,6,-2

@@ -63,7 +63,7 @@ def verify_bays(folder,results):
     return moves
 
 
-def observations(folder,results,moves):
+def observations(folder,results,moves,method="inherit"):
     events = defaultdict(list)
     assigned = set()
     for r in read(folder/"events.csv"):
@@ -75,11 +75,11 @@ def observations(folder,results,moves):
         assert (r["root"]==r["requester"])==(depth==1)
         assert r["requester"]!=r["receiver"] and r["from"]!=r["proposed"]
         if c[1]=="bay":
-            move = moves[c[0],"inherit",step,int(r["receiver"])]
+            move = moves[c[0],method,step,int(r["receiver"])]
             assert all(move[k]==r[k] for k in ("from","planned","actual"))
         else:
             assert r["planned"]==r["actual"]
-        end = results[c]["inherit"]
+        end = results[c][method]
         assert not int(r["entered"]) or step<int(r["entered"])<=(end if end>0 else 500)
         events[c].append(r)
     for rows in events.values():
@@ -105,8 +105,8 @@ def timing(times):
                 over=over,over_pct=round(100*over/len(t),3),max_us=t[-1]/1000)
 
 
-def compare(results,ref):
-    pairs = [(v[ref],v["inherit"]) for v in results]
+def compare(results,ref,method="inherit"):
+    pairs = [(v[ref],v[method]) for v in results]
     delta = [a-b for a,b in pairs if min(a,b)>0]
     return dict(reference=ref,recovered=sum(a<0<b for a,b in pairs),lost=sum(b<0<a for a,b in pairs),
                 both_timeout=sum(max(a,b)<0 for a,b in pairs),matched=len(delta),

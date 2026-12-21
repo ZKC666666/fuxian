@@ -101,6 +101,8 @@ struct Files {
 struct Measurement {
     Timeline log;
     Run history;
+    BypassStats bypass{};
+    int searches=0;
 };
 
 Measurement measure(const Input& in, const YieldArm& method, Pause pause, Files& files,
@@ -192,6 +194,8 @@ Measurement measure(const Input& in, const YieldArm& method, Pause pause, Files&
         require(log.heldTicks==pause.length && log.withheld>0,"pause was not applied");
     }
     files.save(in,method.name,pause,log,dag);
+    result.bypass=router.bypassStats();
+    result.searches=router.detourSearches();
     return result;
 }
 

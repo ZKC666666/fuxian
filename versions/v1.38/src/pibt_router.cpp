@@ -6,9 +6,41 @@
 
 namespace dmf {
 
+bool Router::usesDetours() const {
+    return routing_mode_ == RoutingMode::ProtocolSolo || routing_mode_ == RoutingMode::ProtocolHybrid;
+}
+
+bool Router::usesInheritance() const {
+    return routing_mode_ == RoutingMode::ProtocolInherit || routing_mode_ == RoutingMode::ProtocolHybrid;
+}
+
 bool Router::protocolPibt() const {
-    return routing_mode_ == RoutingMode::ProtocolPibt || routing_mode_ == RoutingMode::ProtocolSolo ||
-           routing_mode_ == RoutingMode::ProtocolCross || routing_mode_ == RoutingMode::ProtocolInherit;
+    return routing_mode_ == RoutingMode::ProtocolPibt || routing_mode_ == RoutingMode::ProtocolCross ||
+           usesDetours() || usesInheritance();
+}
+
+// All downhill alternatives must be blocked by an actual idle droplet.
+// A previous position or a reservation alone cannot trigger this shortcut.
+bool Router::blockedByInactive(DropletId id, Point target, int region, const Occupancy& occupied) const {
+    const auto& cost = fields_.at({index(target),region});
+    const auto current = positions_.at(id);
+    if (cost[index(current)] == std::numeric_limits<int>::max()) return false;
+    bool downhill = false;
+    for (Point q : neighbors(current)) {
+        if (!contains(q) || blocked_[index(q)] || upcomingBlocks(q,region) ||
+            cost[index(q)] >= cost[index(current)]) continue;
+        downhill = true;
+        bool inactive = false;
+        // ProtocolHybrid is restricted to a separation of two, as is the chain planner.
+        for (int y=std::max(0,q.y-1); y<=std::min(height_-1,q.y+1) && !inactive; ++y) {
+            for (int x=std::max(0,q.x-1); x<=std::min(width_-1,q.x+1); ++x) {
+                const auto other=occupied.current[index({x,y})];
+                if (other && !tasks_.count(other)) { inactive=true; break; }
+            }
+        }
+        if (!inactive) return false;
+    }
+    return downhill;
 }
 
 int Router::reservedFor(DropletId id) const {
@@ -149,7 +181,7 @@ void Router::planPibt(const Occupancy& occupied, RouteDecisionTrace* trace) {
         std::stable_sort(candidates.begin(), candidates.end(), [&](PibtCandidate left, PibtCandidate right) {
             return field[index(left.destination)] < field[index(right.destination)];
         });
-        if (routing_mode_ == RoutingMode::ProtocolSolo) {
+        if (usesDetours()) {
             const auto detour = nextDetourMove(droplet, target, allowed, occupied);
             if (!detour) continue;
             const auto best = std::find_if(candidates.begin(), candidates.end(),
@@ -158,11 +190,11 @@ void Router::planPibt(const Occupancy& occupied, RouteDecisionTrace* trace) {
         }
     }
 
-    if (routing_mode_ == RoutingMode::ProtocolInherit) inheritPriority(agents);
+    if (usesInheritance()) inheritPriority(agents);
     const auto assigned = assignPibtStep(agents, geometry_);
     pibt_stats_ = assigned.stats;
     if (!assigned.complete) throw std::logic_error("PIBT could not assign a safe waiting or movement step");
-    if (routing_mode_ == RoutingMode::ProtocolInherit) rememberClearance(assigned,agents);
+    if (usesInheritance()) rememberClearance(assigned,agents);
     for (std::size_t i = 0; i < agents.size(); ++i) {
         const auto& agent = agents[i];
         pending_.push_back({agent.droplet, agent.current, assigned.destinations[i]});

@@ -97,8 +97,9 @@ Run small(Bay bay,YieldArm arm,std::vector<long long>& times,Events& log) {
 
 // Agent 2 beats agent 3 to a contested area without inheritance. Agent 1 can
 // lend its priority to 3. The move of 3 must now win over 2, not just be tried.
-void competition(Report& out) {
-    for (auto arm:methods) {
+template<size_t N>
+void competition(Report& out,const std::array<YieldArm,N>& arms) {
+    for (auto arm:arms) {
         DropletPositions positions{{1,{2,3}},{2,{6,1}},{3,{4,3}}};
         Router r(7,4,positions,2,CostFieldMode::WaitForLatest,1,PairRecoveryMode::OnRepetition,arm.mode);
         r.addTasks({{1,1,{6,3},0},{2,2,{4,1},0},{3,3,{0,3},0}});
@@ -107,7 +108,7 @@ void competition(Report& out) {
         for (auto m:pulse.moves) pulse.observed.push_back({m.droplet,m.to});
         auditMoves(positions,positions,pulse,7);
         r.applyFeedback(pulse.observed);
-        const bool inherit=arm.mode==RoutingMode::ProtocolInherit;
+        const bool inherit=arm.mode==RoutingMode::ProtocolInherit || arm.mode==RoutingMode::ProtocolHybrid;
         require((positions.at(3)==Point{4,2})==inherit && (positions.at(2)==Point{5,1})!=inherit,
                 "receiver did not take requester's rank");
         for (auto m:pulse.moves)
@@ -116,14 +117,15 @@ void competition(Report& out) {
     }
 }
 
-void bays(Report& out) {
-    competition(out);
+template<size_t N>
+void runBays(Report& out,const std::array<YieldArm,N>& arms) {
+    competition(out,arms);
     for (const auto& [bay,name]:std::map<Bay,std::string>{{Bay::Two,"two"},{Bay::Active,"chain"},
             {Bay::Fixed,"fixed"},{Bay::Failure,"failure"}}) {
-        std::array<Run,3> refs;
-        for (int round=0;round<=3;++round) for (size_t j=0;j<3;++j) {
-            const auto index=(round+j)%3;
-            const auto arm=methods[index];
+        std::array<Run,N> refs;
+        for (int round=0;round<=static_cast<int>(N);++round) for (size_t j=0;j<N;++j) {
+            const auto index=(round+j)%N;
+            const auto arm=arms[index];
             std::vector<long long> ns;
             Events events;
             const auto result=small(bay,arm,ns,events);
@@ -132,8 +134,8 @@ void bays(Report& out) {
             out.timing(name+",bay,0,"+arm.name,round,result.finish,ns);
             if (round!=1) continue;
             std::cout<<name<<" "<<arm.name<<" finish="<<result.finish<<" edges="<<events.size()<<std::endl;
-            out.trace(name+",bay",result,events,true);
-            if (arm.mode==RoutingMode::ProtocolInherit) {
+            if (index==N-1) out.trace(name+",bay",result,events,true);
+            if (arm.mode==RoutingMode::ProtocolInherit || arm.mode==RoutingMode::ProtocolHybrid) {
                 if (bay==Bay::Fixed) require(events.empty() && result.finish<0,"unexpected fixed recovery");
                 else require(result.finish>0 && !events.empty(),"missing active yield");
                 if (bay==Bay::Active) require(events.front().second.depth==2,"missing chain");
@@ -219,7 +221,7 @@ void run(const std::filesystem::path& folder) {
     std::filesystem::create_directories(folder);
     Report out(folder);
     checks();
-    bays(out);
+    runBays(out,methods);
     delay_pilot::timelineEnabled=true;
     std::ofstream inputs(folder/"inputs.csv");
     inputs<<"layout,variant,n,outcomes,ports\n";

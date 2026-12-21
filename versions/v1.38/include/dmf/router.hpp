@@ -41,7 +41,15 @@ using TerminalBatchPlan = std::vector<std::vector<MoveCommand>>;
 
 enum class CostFieldMode { Asynchronous, WaitForLatest };
 enum class PairRecoveryMode { OnRepetition, Early, EarlyWithRetry };
-enum class RoutingMode { CostField, Pibt, PibtCrossStep, ProtocolPibt, ProtocolSolo, ProtocolCross, ProtocolInherit };
+enum class RoutingMode { CostField, Pibt, PibtCrossStep, ProtocolPibt, ProtocolSolo, ProtocolCross,
+                         ProtocolInherit, ProtocolHybrid };
+
+struct BypassStats {
+    int immediate = 0;
+    int immediateFound = 0;
+    int fallback = 0;
+    int fallbackFound = 0;
+};
 
 struct PriorityTransfer {
     DropletId root, requester, receiver;
@@ -119,6 +127,7 @@ public:
     int asyncFieldSwaps() const { return async_field_swaps_; }
     int staleFieldDecisions() const { return stale_field_decisions_; }
     int detourSearches() const { return detour_searches_; }
+    BypassStats bypassStats() const { return bypass_stats_; }
     int pairSearches() const { return pair_searches_; }
     int pairRecoveryFailures() const { return pair_recovery_failures_; }
     int synchronousFieldRefreshes() const { return synchronous_field_refreshes_; }
@@ -191,6 +200,10 @@ private:
     void inheritPriority(std::vector<PibtAgent>& agents);
     void rememberClearance(const PibtAssignment& assigned, const std::vector<PibtAgent>& agents);
     std::map<DropletId, DetourState> detours_;
+    BypassStats bypass_stats_;
+    bool usesDetours() const;
+    bool usesInheritance() const;
+    bool blockedByInactive(DropletId droplet, Point target, int region, const Occupancy& occupied) const;
     using PairState = std::array<Point, 4>;  // Two current positions, then two previous positions.
     using DropletPair = std::array<DropletId, 2>;
     YieldOrder yield_order_ = YieldOrder::Independent;

@@ -26,11 +26,11 @@ std::vector<Input> archived() {
     return cases;
 }
 
-std::vector<Input> unseen(int n) {
+std::vector<Input> unseen(int n, int firstLayout=0) {
     const int side=n<=12 ? 30 : 60;
     const int edge=side-1;
     std::vector<Input> cases;
-    for (int index=0; index<8; ++index) {
+    for (int index=firstLayout; index<firstLayout+8; ++index) {
         const auto name="new"+std::to_string(n)+"_"+std::to_string(index);
         Input in{name,"",n,side,side==30?4:9,0,n==12,{},{}};
         std::mt19937 random(803000+n*100+index);

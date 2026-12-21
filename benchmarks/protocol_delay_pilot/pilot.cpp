@@ -328,10 +328,15 @@ void probeOwners(std::ostream& out, int groups, int pct, int seed, bool focus) {
 #include "reachable_trials.inc"
 #include "dependency_trials.inc"
 #include "inheritance_trials.inc"
+#include "hybrid_trials.inc"
 }  // namespace
 
 int main(int argc, char** argv) {
     try {
+        if (argc==3 && std::string(argv[1])=="--hybrid") {
+            hybrid_trials::run(argv[2]);
+            return 0;
+        }
         if (argc==3 && std::string(argv[1])=="--inheritance-audit") {
             inheritance_trials::audit(argv[2]);
             return 0;

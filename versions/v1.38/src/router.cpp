@@ -461,14 +461,24 @@ std::optional<Point> Router::nextDetourMove(DropletId droplet, Point target,
     }
 
     const auto current = positions_.at(droplet);
-    const bool stalled = routing_mode_ == RoutingMode::ProtocolSolo && detour.stationary >= 4;
-    if (!detour.observeCycle(current) && !stalled) return std::nullopt;
+    const bool stalled = usesDetours() && detour.stationary >= 4;
+    const bool cycle = detour.observeCycle(current);
+    const bool hybrid = used_pibt_ && routing_mode_ == RoutingMode::ProtocolHybrid;
+    const bool immediate = hybrid && !cycle && detour.stationary == 0 &&
+                           blockedByInactive(droplet,target,allowed_region,occupied);
+    if (!cycle && !stalled && !immediate) return std::nullopt;
     detour.stationary = 0;
     if (!allowed(target)) return std::nullopt;
 
     // Search for this droplet only, with all other positions held at this snapshot.
     ++detour_searches_;
     detour.remaining = soloPath(droplet, target, allowed_region, occupied);
+    if (hybrid) {
+        auto& count = immediate ? bypass_stats_.immediate : bypass_stats_.fallback;
+        auto& found = immediate ? bypass_stats_.immediateFound : bypass_stats_.fallbackFound;
+        ++count;
+        if (!detour.remaining.empty()) ++found;
+    }
     if (detour.remaining.empty()) return std::nullopt;
     return detour.remaining.back();
 }
@@ -687,12 +697,12 @@ std::vector<MoveCommand> Router::planStep(RouteDecisionTrace* trace) {
         ++routing_step_;
         pibt_gate_ = pibtGate();
         if (pibt_gate_ == PibtGate::Eligible) {
-            if (!was_pibt && routing_mode_ == RoutingMode::ProtocolSolo) detours_.clear();
+            if (!was_pibt && usesDetours()) detours_.clear();
             if (cross) planCrossStep(occupied, cross_deadline);
             planPibt(occupied, trace);
             return pending_;
         }
-        if (routing_mode_ == RoutingMode::ProtocolInherit) clearances_.clear();
+        if (usesInheritance()) clearances_.clear();
         if (routing_mode_ == RoutingMode::ProtocolCross) cross_request_.reset();
         else if (cross_request_) {
             cross_request_->search.reset();
@@ -910,7 +920,7 @@ std::vector<RouteArrival> Router::applyFeedback(
             path->second.second.pop_front();
         }
         positions_[command.droplet] = position;
-        if (used_pibt_ && routing_mode_ == RoutingMode::ProtocolSolo) {
+        if (used_pibt_ && usesDetours()) {
             auto& state = detours_[command.droplet];
             state.stationary = position == command.from ? state.stationary + 1 : 0;
             if (!state.remaining.empty() && !(position == state.remaining.back())) state.remaining.clear();
