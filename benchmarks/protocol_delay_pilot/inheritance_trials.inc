@@ -108,7 +108,7 @@ void competition(Report& out,const std::array<YieldArm,N>& arms) {
         for (auto m:pulse.moves) pulse.observed.push_back({m.droplet,m.to});
         auditMoves(positions,positions,pulse,7);
         r.applyFeedback(pulse.observed);
-        const bool inherit=arm.mode==RoutingMode::ProtocolInherit || arm.mode==RoutingMode::ProtocolHybrid;
+        const bool inherit=enablesPriorityTransfer(arm.mode);
         require((positions.at(3)==Point{4,2})==inherit && (positions.at(2)==Point{5,1})!=inherit,
                 "receiver did not take requester's rank");
         for (auto m:pulse.moves)
@@ -135,7 +135,7 @@ void runBays(Report& out,const std::array<YieldArm,N>& arms) {
             if (round!=1) continue;
             std::cout<<name<<" "<<arm.name<<" finish="<<result.finish<<" edges="<<events.size()<<std::endl;
             if (index==N-1) out.trace(name+",bay",result,events,true);
-            if (arm.mode==RoutingMode::ProtocolInherit || arm.mode==RoutingMode::ProtocolHybrid) {
+            if (enablesPriorityTransfer(arm.mode)) {
                 if (bay==Bay::Fixed) require(events.empty() && result.finish<0,"unexpected fixed recovery");
                 else require(result.finish>0 && !events.empty(),"missing active yield");
                 if (bay==Bay::Active) require(events.front().second.depth==2,"missing chain");

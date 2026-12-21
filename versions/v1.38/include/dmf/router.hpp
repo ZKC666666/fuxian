@@ -42,7 +42,16 @@ using TerminalBatchPlan = std::vector<std::vector<MoveCommand>>;
 enum class CostFieldMode { Asynchronous, WaitForLatest };
 enum class PairRecoveryMode { OnRepetition, Early, EarlyWithRetry };
 enum class RoutingMode { CostField, Pibt, PibtCrossStep, ProtocolPibt, ProtocolSolo, ProtocolCross,
-                         ProtocolInherit, ProtocolHybrid };
+                         ProtocolInherit, ProtocolHybrid, ProtocolEarly, ProtocolCoordinated };
+
+constexpr bool enablesEarlyBypass(RoutingMode mode) {
+    return mode == RoutingMode::ProtocolEarly || mode == RoutingMode::ProtocolHybrid;
+}
+
+constexpr bool enablesPriorityTransfer(RoutingMode mode) {
+    return mode == RoutingMode::ProtocolInherit || mode == RoutingMode::ProtocolCoordinated ||
+           mode == RoutingMode::ProtocolHybrid;
+}
 
 struct BypassStats {
     int immediate = 0;
@@ -162,6 +171,8 @@ private:
 
     struct DetourState {
         int stationary = 0;
+        std::uint64_t searchStep = 0;
+        bool searchedEarly = false;
         // Two observations of a cycle of up to four moves.
         std::array<Point, 8> history{};
         std::size_t length = 0;

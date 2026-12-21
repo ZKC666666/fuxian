@@ -1,0 +1,16 @@
+sample,method,reference,recovered,lost,both_timeout,matched,faster,tied,slower,saved,before,after,saved_pct
+old,early,solo,0,0,0,64,13,42,9,102,7329,7227,1.392
+old,hybrid,coordinated,0,0,0,64,22,39,3,201,7256,7055,2.77
+old,coordinated,solo,0,0,0,64,15,36,13,73,7329,7256,0.996
+old,hybrid,early,0,0,0,64,17,34,13,172,7227,7055,2.38
+old,hybrid,solo,0,0,0,64,23,30,11,274,7329,7055,3.739
+new,early,solo,0,0,7,57,15,34,8,57,6466,6409,0.882
+new,hybrid,coordinated,0,0,0,64,18,37,9,107,7077,6970,1.512
+new,coordinated,solo,7,0,0,57,25,26,6,368,6466,6098,5.691
+new,hybrid,early,7,0,0,57,26,25,6,401,6409,6008,6.257
+new,hybrid,solo,7,0,0,57,29,19,9,458,6466,6008,7.083
+all,early,solo,0,0,7,121,28,76,17,159,13795,13636,1.153
+all,hybrid,coordinated,0,0,0,128,40,76,12,308,14333,14025,2.149
+all,coordinated,solo,7,0,0,121,40,62,19,441,13795,13354,3.197
+all,hybrid,early,7,0,0,121,43,59,19,573,13636,13063,4.202
+all,hybrid,solo,7,0,0,121,52,49,20,732,13795,13063,5.306

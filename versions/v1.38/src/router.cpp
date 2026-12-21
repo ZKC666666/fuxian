@@ -463,8 +463,8 @@ std::optional<Point> Router::nextDetourMove(DropletId droplet, Point target,
     const auto current = positions_.at(droplet);
     const bool stalled = usesDetours() && detour.stationary >= 4;
     const bool cycle = detour.observeCycle(current);
-    const bool hybrid = used_pibt_ && routing_mode_ == RoutingMode::ProtocolHybrid;
-    const bool immediate = hybrid && !cycle && detour.stationary == 0 &&
+    const bool immediate = used_pibt_ && enablesEarlyBypass(routing_mode_) &&
+                           !cycle && detour.stationary == 0 &&
                            blockedByInactive(droplet,target,allowed_region,occupied);
     if (!cycle && !stalled && !immediate) return std::nullopt;
     detour.stationary = 0;
@@ -473,7 +473,9 @@ std::optional<Point> Router::nextDetourMove(DropletId droplet, Point target,
     // Search for this droplet only, with all other positions held at this snapshot.
     ++detour_searches_;
     detour.remaining = soloPath(droplet, target, allowed_region, occupied);
-    if (hybrid) {
+    if (used_pibt_ && usesDetours()) {
+        detour.searchStep = routing_step_;
+        detour.searchedEarly = immediate;
         auto& count = immediate ? bypass_stats_.immediate : bypass_stats_.fallback;
         auto& found = immediate ? bypass_stats_.immediateFound : bypass_stats_.fallbackFound;
         ++count;

@@ -27,24 +27,31 @@ def inputs(folder):
     return {key(r):int(r["n"]) for r in data},old
 
 
-def load_runs(folder,cases,old):
-    archive = {key(r):r for r in read(Path("inheritance_results/outcomes.csv"))}
+def read_rounds(folder,cases,arms):
     result = {c:{} for c in [*cases,*[(b,"bay") for b in BAYS]]}
     seen, times = set(),defaultdict(list)
     for row in read(folder/"runs.csv"):
         c,m,k = key(row),row["method"],int(row["round"])
-        assert c in result and m in ARMS and 1<=k<=4 and (c,m,k) not in seen
+        assert c in result and m in arms and 1<=k<=4 and (c,m,k) not in seen
         seen.add((c,m,k))
         assert int(row["n"])==cases.get(c,0)
         f = int(row["finish"])
         limit = 50 if c[1]=="bay" else 500
         assert (1<=f<=limit or f==-1) and result[c].setdefault(m,f)==f
-        if (c in old or c[1]=="bay") and m!="hybrid":
-            assert f==int(archive[c][m]), (c,m,f)
         ns = list(map(int,row["ns"].split()))
         assert len(ns)==int(row["decisions"])<= (limit if f==-1 else f) and min(ns)>=0
         times[c,m].extend(ns)
-    assert len(seen)==len(result)*4*4
+    assert len(seen)==len(result)*len(arms)*4
+    return result,times
+
+
+def load_runs(folder,cases,old):
+    archive = {key(r):r for r in read(Path("inheritance_results/outcomes.csv"))}
+    result,times = read_rounds(folder,cases,ARMS)
+    for c in result:
+        if c in old or c[1]=="bay":
+            for m in ARMS[:-1]:
+                assert result[c][m]==int(archive[c][m]), (c,m)
     return result,times
 
 

@@ -7,11 +7,12 @@
 namespace dmf {
 
 bool Router::usesDetours() const {
-    return routing_mode_ == RoutingMode::ProtocolSolo || routing_mode_ == RoutingMode::ProtocolHybrid;
+    return routing_mode_ == RoutingMode::ProtocolSolo || routing_mode_ == RoutingMode::ProtocolCoordinated ||
+           enablesEarlyBypass(routing_mode_);
 }
 
 bool Router::usesInheritance() const {
-    return routing_mode_ == RoutingMode::ProtocolInherit || routing_mode_ == RoutingMode::ProtocolHybrid;
+    return enablesPriorityTransfer(routing_mode_);
 }
 
 bool Router::protocolPibt() const {
@@ -31,7 +32,7 @@ bool Router::blockedByInactive(DropletId id, Point target, int region, const Occ
             cost[index(q)] >= cost[index(current)]) continue;
         downhill = true;
         bool inactive = false;
-        // ProtocolHybrid is restricted to a separation of two, as is the chain planner.
+        // The early bypass rule and the chain planner both use separation two.
         for (int y=std::max(0,q.y-1); y<=std::min(height_-1,q.y+1) && !inactive; ++y) {
             for (int x=std::max(0,q.x-1); x<=std::min(width_-1,q.x+1); ++x) {
                 const auto other=occupied.current[index({x,y})];

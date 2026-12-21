@@ -1,0 +1,21 @@
+run,layout,variant,method,finish,special,searches,edges,tail_start,period,last_route_step,last_active
+1,new12_9,draw0,solo,-1,0,116,0,60,8,500,8 22
+2,new12_9,draw0,early,-1,0,116,0,60,8,500,8 22
+3,new12_9,draw0,coordinated,149,0,2,6,0,0,111,54
+4,new12_9,draw0,hybrid,145,0,2,6,0,0,107,54
+5,new12_9,draw0,inherit,-1,0,0,6,90,1,500,53 54
+6,new12_9,draw1,solo,-1,0,116,0,94,8,500,8 22
+7,new12_9,draw1,early,-1,0,116,0,94,8,500,8 22
+8,new12_9,draw1,coordinated,135,0,2,6,0,0,97,53
+9,new12_9,draw1,hybrid,131,0,2,6,0,0,93,53
+10,new12_9,draw1,inherit,-1,0,0,6,98,1,500,53 54
+11,new25_15,draw0,solo,-1,0,117,0,156,8,500,7 47
+12,new25_15,draw0,early,-1,0,118,0,156,8,500,7 47
+13,new25_15,draw0,coordinated,153,0,5,4,0,0,152,79
+14,new25_15,draw0,hybrid,134,0,6,4,0,0,133,79
+15,new25_15,draw0,inherit,-1,0,0,4,130,1,500,7
+16,new25_15,draw1,solo,-1,0,116,0,156,8,500,7 47
+17,new25_15,draw1,early,-1,0,117,0,156,8,500,7 47
+18,new25_15,draw1,coordinated,129,0,2,4,0,0,128,92
+19,new25_15,draw1,hybrid,139,0,5,4,0,0,138,92
+20,new25_15,draw1,inherit,-1,0,0,4,130,1,500,7

@@ -1,0 +1,4 @@
+sample,common,early_without_transfer,early_with_transfer,transfer_without_early,transfer_with_early,interaction,combined
+old,64,102,201,73,172,99,274
+new,57,57,90,368,401,33,458
+all,121,159,291,441,573,132,732

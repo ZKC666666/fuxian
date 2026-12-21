@@ -13,6 +13,7 @@ struct Snapshot {
     int inheritances = 0, backtracks = 0;
     int firstStep = 1;
     std::ostream* paths = nullptr;
+    std::ostream* searches = nullptr;
 
     void capture(const Router& router, int step) {
         if (step < firstStep || last == step) return;
@@ -23,6 +24,7 @@ struct Snapshot {
             return;
         }
         inheritances += router.pibtLastStep().inheritances;
+        if (searches) StallObserver::logSearches(router,*searches,run,step);
         backtracks += router.pibtLastStep().backtracks;
         const auto& moves = StallObserver::planned(router);
         const auto& live = StallObserver::liveTasks(router);

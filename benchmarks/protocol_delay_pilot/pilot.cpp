@@ -333,8 +333,8 @@ void probeOwners(std::ostream& out, int groups, int pct, int seed, bool focus) {
 
 int main(int argc, char** argv) {
     try {
-        if (argc==3 && std::string(argv[1])=="--hybrid") {
-            hybrid_trials::run(argv[2]);
+        if (argc==3 && (std::string(argv[1])=="--hybrid" || std::string(argv[1])=="--ablation")) {
+            hybrid_trials::run(argv[2],std::string(argv[1])=="--ablation");
             return 0;
         }
         if (argc==3 && std::string(argv[1])=="--inheritance-audit") {
