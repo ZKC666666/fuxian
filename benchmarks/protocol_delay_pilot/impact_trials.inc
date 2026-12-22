@@ -63,6 +63,7 @@ std::string typeName(OperationType type) {
 
 struct Files {
     std::ofstream runs, ops, routes;
+    std::function<void(const Router&,int,int,StallObserver::Wait)> onWait;
     int serial = 0;
     Files() = default;
     explicit Files(const std::filesystem::path& dir)
@@ -146,6 +147,7 @@ Measurement measure(const Input& in, const YieldArm& method, Pause pause, Files&
         if (snapshot) snapshot->capture(router,step);
         if (m.from==m.to) {
             const auto reason=StallObserver::waitReason(router,m.droplet);
+            if (files.onWait) files.onWait(router,step,m.droplet,reason);
             ++log.reasons[m.droplet].at(static_cast<size_t>(reason));
         }
         return pause.observe(m,step,log);
