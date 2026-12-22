@@ -122,11 +122,17 @@ foreach(unit placement upper_layer)
       "        if (has_unrelated_droplet) continue;
         if (site_probe::active) site_probe::active->eligible.push_back(module);")
   else()
+    replace_checked(code "    std::vector<RoutingTask> tasks;"
+      "    const auto startPlacement=site_probe::timer ? site_probe::Clock::now() : site_probe::Clock::time_point{};
+    std::vector<RoutingTask> tasks;")
+    replace_checked(code "    return tasks;"
+      "    if (site_probe::timer) site_probe::timer->placement.push_back(site_probe::elapsed(startPlacement));
+    return tasks;")
     replace_checked(code "        const auto module = chip_.nearestFree(positions, profile->second, occupied, dropletSide());"
       "        if (site_probe::active) site_probe::active->eligible.clear();
         auto module = chip_.nearestFree(positions, profile->second, occupied, dropletSide());
         if (site_probe::active && module) {
-            site_probe::active->choose(operation, dag_.operation(operation).spec_id, positions, *inputs, *module);
+            site_probe::active->choose(operation, dag_.operation(operation).spec_id, positions, *inputs, *module, positions_, tasks, *this);
         }")
   endif()
   file(WRITE "${CMAKE_CURRENT_BINARY_DIR}/${unit}.cpp" "#include \"site_probe.hpp\"\n${code}")
@@ -162,6 +168,8 @@ set_property(SOURCE pilot.cpp APPEND PROPERTY OBJECT_DEPENDS
     "${CMAKE_CURRENT_SOURCE_DIR}/control_trials.inc"
     "${CMAKE_CURRENT_SOURCE_DIR}/bottleneck_trials.inc"
     "${CMAKE_CURRENT_SOURCE_DIR}/site_replay.inc"
+    "${CMAKE_CURRENT_SOURCE_DIR}/site_preview.inc"
+    "${CMAKE_CURRENT_SOURCE_DIR}/preview_score.hpp"
     "${CMAKE_CURRENT_SOURCE_DIR}/site_probe.hpp"
     "${CMAKE_CURRENT_SOURCE_DIR}/dependency_snapshot.hpp"
     "${CMAKE_CURRENT_SOURCE_DIR}/stall_observer.hpp"
@@ -173,3 +181,5 @@ set_property(SOURCE "${CMAKE_CURRENT_BINARY_DIR}/execution_loop.cpp" APPEND PROP
     "${CMAKE_CURRENT_SOURCE_DIR}/stall_observer.hpp")
 target_include_directories(protocol_delay PRIVATE "${snapshot}/src")
 target_link_libraries(protocol_delay PRIVATE dmf_core)
+add_executable(preview_tests test_preview.cpp)
+target_link_libraries(preview_tests PRIVATE dmf_core)

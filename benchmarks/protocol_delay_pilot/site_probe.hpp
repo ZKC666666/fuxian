@@ -1,5 +1,9 @@
 #pragma once
 #include "dmf/placement.hpp"
+#include "dmf/routing_task.hpp"
+#include "dmf/upper_layer.hpp"
+#include <chrono>
+#include <functional>
 #include <algorithm>
 #include <stdexcept>
 #include <string>
@@ -7,6 +11,23 @@
 
 namespace site_probe {
 using namespace dmf;
+using Clock=std::chrono::steady_clock;
+inline long long elapsed(Clock::time_point start) {
+    return std::chrono::duration_cast<std::chrono::nanoseconds>(Clock::now()-start).count();
+}
+
+struct Timing {
+    std::vector<long long> cycles,placement;
+    std::vector<int> firstWave;
+    const DropletPositions* previous=nullptr;
+    const std::map<int,RoutingTask>* live=nullptr;
+    int tick=0;
+    Timing() {
+        cycles.reserve(500);
+        placement.reserve(500);
+    }
+};
+inline thread_local Timing* timer=nullptr;
 
 struct Decision {
     int operation;
@@ -28,6 +49,8 @@ struct Decision {
 };
 
 struct Probe {
+    std::function<VirtualModule(const Decision&,const DropletPositions&,
+        const std::vector<RoutingTask>&,const std::vector<VirtualModule>&)> online;
     std::vector<VirtualModule> eligible;
     std::vector<Decision> decisions;
     const std::vector<Decision>* reference=nullptr;
@@ -36,10 +59,12 @@ struct Probe {
     bool applied=false;
 
     void choose(int op,const std::string& name,const std::vector<Point>& positions,
-                const std::vector<int>& drops,VirtualModule& chosen) {
+                const std::vector<int>& drops,VirtualModule& chosen,const DropletPositions& all,
+                const std::vector<RoutingTask>& tasks,const UpperLayer& upper) {
         if (applied) return;
+        if (online && drops.size()!=2) return;
         Decision d{op,name,positions,drops,chosen.id};
-        for (const auto& m:eligible) d.available.push_back(m.id);
+        if (!online) for (const auto& m:eligible) d.available.push_back(m.id);
         if (reference) {
             const auto& old=reference->at(next);
             if (op!=old.operation || name!=old.name || positions!=old.sources || drops!=old.drops ||
@@ -63,7 +88,8 @@ struct Probe {
                 if (d.shortlist.size()==4) break;
             }
         }
-        decisions.push_back(std::move(d));
+        if (online) chosen=online(d,all,tasks,upper.activeBlockages());
+        else decisions.push_back(std::move(d));
     }
 };
 

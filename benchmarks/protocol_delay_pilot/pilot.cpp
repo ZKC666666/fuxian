@@ -12,6 +12,7 @@
 #include "conflict_order.hpp"
 #include "task_priority.hpp"
 #include "site_probe.hpp"
+#include "preview_score.hpp"
 #include "blockage_probe.hpp"
 #include "dependency_snapshot.hpp"
 #include "decision_probe.hpp"
@@ -339,10 +340,15 @@ void probeOwners(std::ostream& out, int groups, int pct, int seed, bool focus) {
 #include "control_trials.inc"
 #include "bottleneck_trials.inc"
 #include "site_replay.inc"
+#include "site_preview.inc"
 }  // namespace
 
 int main(int argc, char** argv) {
     try {
+        if (argc==4 && std::string(argv[1])=="--site-preview") {
+            site_preview::run(argv[2],std::stoi(argv[3]));
+            return 0;
+        }
         if (argc==4 && std::string(argv[1])=="--site-replay") {
             site_replay::run(argv[2],std::stoi(argv[3]));
             return 0;

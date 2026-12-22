@@ -1,0 +1,5 @@
+method,stage,decisions,zero,equal_positive,spread,changed
+E,first,13664,10880,2758,26,0
+F,first,13664,10880,2760,24,0
+E,retry,277,188,51,38,0
+F,retry,275,193,49,33,0

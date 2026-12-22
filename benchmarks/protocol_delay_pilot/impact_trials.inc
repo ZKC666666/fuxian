@@ -145,7 +145,7 @@ Measurement measure(const Input& in, const YieldArm& method, Pause pause, Files&
         if (recorder) recorder->snapshot(step,review,edge,router,positions,dag,upper,log);
         if (probe) probe->record(router,positions,step);
         if (snapshot) snapshot->capture(router,step);
-        if (m.from==m.to) {
+        if (!site_probe::timer && m.from==m.to) {
             const auto reason=StallObserver::waitReason(router,m.droplet);
             if (files.onWait) files.onWait(router,step,m.droplet,reason);
             ++log.reasons[m.droplet].at(static_cast<size_t>(reason));
@@ -162,7 +162,19 @@ Measurement measure(const Input& in, const YieldArm& method, Pause pause, Files&
             trial->step=step;
             delay_pilot::routingNs=-1;
         }
+        auto* timing=site_probe::timer;
+        if (timing) {
+            timing->tick=step;
+            timing->previous=&previous;
+            timing->live=&StallObserver::liveTasks(router);
+        }
+        const auto startStep=timing ? site_probe::Clock::now() : site_probe::Clock::time_point{};
         const auto report=loop.step();
+        if (timing) {
+            timing->cycles.push_back(site_probe::elapsed(startStep));
+            if (step==3) for (const auto& t:report.routing_tasks)
+                timing->firstWave.push_back(t.module_id);
+        }
         if (transfers && !report.moves.empty()) {
             for (size_t i=0;i<report.moves.size();++i)
                 require(report.moves[i].to==report.observed.at(i).observed,"unexpected fault in ideal run");
@@ -174,7 +186,11 @@ Measurement measure(const Input& in, const YieldArm& method, Pause pause, Files&
         log.record(report,dag,upper);
         if (!base || step<=pause.at)
             result.history.pulses.push_back({report.moves,positions,report.started,report.completed});
-        if (review) state.advance(dag,in,log,step);
+        if (review) {
+            const auto begin=timing ? site_probe::Clock::now() : site_probe::Clock::time_point{};
+            state.advance(dag,in,log,step);
+            if (timing) timing->cycles.back()+=site_probe::elapsed(begin);
+        }
         if ((!review || state.merged) && loop.allDone()) {
             const int failures=static_cast<int>(std::count(in.outcomes.begin(),in.outcomes.end(),'F'));
             const int expectedOps=review ? 4*n+5*failures : 5*n;
