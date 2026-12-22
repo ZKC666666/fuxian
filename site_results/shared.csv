@@ -1,0 +1,4 @@
+group,inputs,decisions,no_common_best,shared_avg_pct,shared_max_pct
+all,704,5368,1054,2.2915,5.9341
+original,512,3904,709,2.233,5.7861
+held,192,1464,345,2.4436,6.3183

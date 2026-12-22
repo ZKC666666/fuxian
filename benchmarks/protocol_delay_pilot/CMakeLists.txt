@@ -111,9 +111,29 @@ replace_checked(pibt_source "const auto assigned = assignPibtStep(agents, geomet
   "auto assigned = assignPibtStep(agents, geometry_);
     if (assigned.complete && conflict::current) (*conflict::current)(agents, geometry_, assigned);")
 file(WRITE "${CMAKE_CURRENT_BINARY_DIR}/pibt_router.cpp" "#include \"conflict_hook.hpp\"\n${pibt_source}")
-list(REMOVE_ITEM core_sources src/router.cpp src/pair_recovery.cpp src/execution_loop.cpp src/pibt_router.cpp src/priority_transfer.cpp)
+# Record candidates after the archived availability checks. No replica of
+# the legality filter is used to decide where an operation can be moved.
+foreach(unit placement upper_layer)
+  set(file_path "${snapshot}/src/${unit}.cpp")
+  set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS "${file_path}")
+  file(READ "${file_path}" code)
+  if(unit STREQUAL "placement")
+    replace_checked(code "        if (has_unrelated_droplet) continue;"
+      "        if (has_unrelated_droplet) continue;
+        if (site_probe::active) site_probe::active->eligible.push_back(module);")
+  else()
+    replace_checked(code "        const auto module = chip_.nearestFree(positions, profile->second, occupied, dropletSide());"
+      "        if (site_probe::active) site_probe::active->eligible.clear();
+        auto module = chip_.nearestFree(positions, profile->second, occupied, dropletSide());
+        if (site_probe::active && module) {
+            site_probe::active->choose(operation, dag_.operation(operation).spec_id, positions, *inputs, *module);
+        }")
+  endif()
+  file(WRITE "${CMAKE_CURRENT_BINARY_DIR}/${unit}.cpp" "#include \"site_probe.hpp\"\n${code}")
+endforeach()
+list(REMOVE_ITEM core_sources src/placement.cpp src/upper_layer.cpp src/router.cpp src/pair_recovery.cpp src/execution_loop.cpp src/pibt_router.cpp src/priority_transfer.cpp)
 list(TRANSFORM core_sources PREPEND "${snapshot}/")
-foreach(unit router pair_recovery execution_loop pibt_router priority_transfer)
+foreach(unit router pair_recovery execution_loop pibt_router priority_transfer placement upper_layer)
   list(APPEND core_sources "${CMAKE_CURRENT_BINARY_DIR}/${unit}.cpp")
 endforeach()
 set_property(TARGET dmf_core PROPERTY SOURCES "${core_sources}")
@@ -141,6 +161,8 @@ set_property(SOURCE pilot.cpp APPEND PROPERTY OBJECT_DEPENDS
     "${CMAKE_CURRENT_SOURCE_DIR}/yield_control.inc"
     "${CMAKE_CURRENT_SOURCE_DIR}/control_trials.inc"
     "${CMAKE_CURRENT_SOURCE_DIR}/bottleneck_trials.inc"
+    "${CMAKE_CURRENT_SOURCE_DIR}/site_replay.inc"
+    "${CMAKE_CURRENT_SOURCE_DIR}/site_probe.hpp"
     "${CMAKE_CURRENT_SOURCE_DIR}/dependency_snapshot.hpp"
     "${CMAKE_CURRENT_SOURCE_DIR}/stall_observer.hpp"
     "${CMAKE_CURRENT_SOURCE_DIR}/survey_input.hpp"
