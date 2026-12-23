@@ -1,0 +1,4 @@
+group,done,total,alerts,not_finished_as_planned,repeat_cases,multi,better_choices,layouts_better,skip_faster,skip_worse,skip_timeout,choice_gain,skip_gain,either_gain,beyond_skip,choice_pct
+all,512,58714,404,141,87,380,170,50,70,135,0,1315,430,1401,971,2.2397
+n15,256,28506,171,64,29,157,62,23,27,64,0,349,128,386,258,1.2243
+n16,256,30208,233,77,58,223,108,27,43,71,0,966,302,1015,713,3.1978

@@ -11,6 +11,8 @@ struct RetrySolo {
     Group group;
     int deadline=0,last=0,tries=0,first=0,who=0,changed=0;
     std::map<int,int> operations;
+    using Choice = std::function<void(int,const Router&,const Group&,const Group&,cycle_recovery::Plan&)>;
+    Choice* inspect=nullptr;
 
     void act(int tick,const Router& r,const std::vector<PibtAgent>& agents,PibtAssignment& assigned) {
         const auto& live=StallObserver::liveTasks(r);
@@ -49,6 +51,7 @@ struct RetrySolo {
             }
             ++tries;
             plan=cycle_recovery::single(r,local,false);
+            if (inspect) (*inspect)(tick,r,group,local,plan);
             if (!plan.mover) return;
             deadline=0;
             if (!first) {

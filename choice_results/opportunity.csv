@@ -1,0 +1,4 @@
+group,alerts,triggered,empty,truncated,multi,multi_cases,better,better_cases,rescued,rescued_skip,saved,pct
+normal,298,232,0,0,282,223,92,73,0,0,549,0.3001
+stress,477,332,0,0,452,316,182,136,0,0,1226,0.8779
+dense,404,287,0,0,380,271,170,130,0,0,1315,2.2397

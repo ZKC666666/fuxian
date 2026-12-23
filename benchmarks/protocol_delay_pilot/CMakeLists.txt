@@ -178,6 +178,8 @@ set_property(SOURCE pilot.cpp APPEND PROPERTY OBJECT_DEPENDS
     "${CMAKE_CURRENT_SOURCE_DIR}/site_preview.inc"
     "${CMAKE_CURRENT_SOURCE_DIR}/preview_audit.inc"
     "${CMAKE_CURRENT_SOURCE_DIR}/cycle_trials.inc"
+    "${CMAKE_CURRENT_SOURCE_DIR}/detour_trials.inc"
+    "${CMAKE_CURRENT_SOURCE_DIR}/detour_choices.hpp"
     "${CMAKE_CURRENT_SOURCE_DIR}/cycle_sensitivity.inc"
     "${CMAKE_CURRENT_SOURCE_DIR}/cycle_probe.hpp"
     "${CMAKE_CURRENT_SOURCE_DIR}/cycle_recovery.hpp"

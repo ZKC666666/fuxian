@@ -1,0 +1,6 @@
+group,done,total,alerts,not_finished_as_planned,repeat_cases,multi,better_choices,layouts_better,skip_faster,skip_worse,skip_timeout,choice_gain,skip_gain,either_gain,beyond_skip,choice_pct
+all,1536,182928,298,119,50,282,92,40,38,85,0,549,187,612,425,0.3001
+n9,384,29466,17,10,2,13,3,2,2,6,0,32,4,32,28,0.1086
+n12,384,45639,81,27,13,79,28,15,7,27,0,240,38,246,208,0.5259
+n15,384,51155,30,10,1,30,5,3,1,9,0,21,2,21,19,0.0411
+n25,384,56668,170,72,34,160,56,20,28,43,0,256,143,313,170,0.4518
