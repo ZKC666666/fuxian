@@ -351,10 +351,15 @@ void probeOwners(std::ostream& out, int groups, int pct, int seed, bool focus) {
 #include "detour_trials.inc"
 #include "prediction_trials.inc"
 #include "long_cycle_trials.inc"
+#include "swap_inputs.inc"
 }  // namespace
 
 int main(int argc, char** argv) {
     try {
+        if (argc==3 && std::string(argv[1])=="--freeze-swap") {
+            swap_inputs::freeze(argv[2]);
+            return 0;
+        }
         if (argc==5 && std::string(argv[1])=="--long-cycle") {
             long_cycle::run(argv[2],argv[3],argv[4]);
             return 0;
