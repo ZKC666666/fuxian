@@ -355,6 +355,16 @@ int main(int argc, char** argv) {
             detour_trials::run(argv[2],argv[3]);
             return 0;
         }
+        if (argc==3 && std::string(argv[1])=="--freeze-prediction") {
+            for (const std::string s:{"normal","stress","dense"}) {
+                const auto dir=std::filesystem::path(argv[2])/s;
+                std::filesystem::create_directories(dir);
+                std::ofstream out(dir/"inputs.csv");
+                out<<detour_trials::manifest(detour_trials::cases(s!="normal",s=="dense",true));
+                if (!out) throw std::runtime_error("input write failed");
+            }
+            return 0;
+        }
         if (argc==4 && std::string(argv[1])=="--cycles") {
             cycle_trials::run(argv[2],argv[3]);
             return 0;

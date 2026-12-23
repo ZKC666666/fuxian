@@ -48,11 +48,13 @@ void compact(Input& in,int idx) {
     }
 }
 
-std::vector<Case> cases(bool hard,bool dense) {
+std::vector<Case> cases(bool hard,bool dense,bool prediction=false) {
     std::vector<Case> result;
     int start=dense?3000:hard?1000:56;
+    if (prediction) start=dense?4000:hard?2000:200;
+    const int count=prediction && !dense?16:32;
     const auto sizes=dense?std::vector<int>{15,16}:std::vector<int>{9,12,15,25};
-    for (int n:sizes) for (int block=start;block<start+32;block+=8)
+    for (int n:sizes) for (int block=start;block<start+count;block+=8)
         for (auto in:yield_survey::fresh(n,block)) {
             int idx=std::stoi(in.name.substr(in.name.find('_')+1));
             // Layout 3021 duplicated the physical footprint of 3006.
@@ -69,7 +71,7 @@ std::vector<Case> cases(bool hard,bool dense) {
                 result.push_back({random,"random"});
             } else for (int l=0;l<3;++l) result.push_back({yield_survey::paired(in,l),std::to_string(l)});
         }
-    require(result.size()==(dense?256:hard?512:768),"case count");
+    require(result.size()==(dense?256:hard?512:768)*count/32,"case count");
     return result;
 }
 
