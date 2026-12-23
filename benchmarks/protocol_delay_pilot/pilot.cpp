@@ -16,6 +16,7 @@
 #include "window_policy.hpp"
 #include "cycle_recovery.hpp"
 #include "detour_choices.hpp"
+#include "detour_prediction.hpp"
 #include "blockage_probe.hpp"
 #include "dependency_snapshot.hpp"
 #include "decision_probe.hpp"
@@ -347,10 +348,20 @@ void probeOwners(std::ostream& out, int groups, int pct, int seed, bool focus) {
 #include "preview_audit.inc"
 #include "cycle_trials.inc"
 #include "detour_trials.inc"
+#include "prediction_trials.inc"
 }  // namespace
 
 int main(int argc, char** argv) {
     try {
+        if (argc==4 && std::string(argv[1])=="--predict-detour") {
+            prediction_trials::run(argv[2],argv[3]);
+            return 0;
+        }
+        if (argc==3 && std::string(argv[1])=="--prediction-failures") {
+            for (const std::string name:{"normal","stress","dense"})
+                prediction_trials::inspectFailures(argv[2],name);
+            return 0;
+        }
         if (argc==4 && std::string(argv[1])=="--detour") {
             detour_trials::run(argv[2],argv[3]);
             return 0;

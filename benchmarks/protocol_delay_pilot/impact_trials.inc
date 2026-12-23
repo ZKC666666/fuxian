@@ -168,6 +168,7 @@ Measurement measure(const Input& in, const YieldArm& method, Pause pause, Files&
             timing->tick=step;
             timing->previous=&previous;
             timing->live=&StallObserver::liveTasks(router);
+            timing->currentDag=&dag;
         }
         const auto startStep=timing ? site_probe::Clock::now() : site_probe::Clock::time_point{};
         const auto report=loop.step();

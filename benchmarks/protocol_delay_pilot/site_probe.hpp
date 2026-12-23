@@ -21,6 +21,7 @@ struct Timing {
     std::vector<int> firstWave;
     const DropletPositions* previous=nullptr;
     const std::map<int,RoutingTask>* live=nullptr;
+    const DynamicDag* currentDag=nullptr; // Only during the simulation loop.
     int tick=0;
     Timing() {
         cycles.reserve(500);
