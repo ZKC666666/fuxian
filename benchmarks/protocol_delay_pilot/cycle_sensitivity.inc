@@ -3,10 +3,11 @@ using cycle_recovery::Group;
 
 // Secondary stress test: look for a missed solo route without changing
 // the original detector. Stop retrying as soon as a path is found.
-struct RetrySolo {
+template<class Detection>
+struct SoloRecovery {
     bool expand;
     int window=12;
-    cycle_recovery::Detector detector;
+    Detection detector;
     cycle_recovery::Plan plan;
     Group group;
     int deadline=0,last=0,tries=0,first=0,who=0,changed=0;
@@ -66,6 +67,8 @@ struct RetrySolo {
         changed+=before!=assigned.destinations;
     }
 };
+
+using RetrySolo=SoloRecovery<cycle_recovery::Detector>;
 
 // Exploratory only. N and W differ solely in repeated tries after a miss.
 void expanded(const Path& root,const std::string& name) {

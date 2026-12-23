@@ -14,8 +14,9 @@ inline int distance(Point a,Point b) {
     return std::max(std::abs(a.x-b.x),std::abs(a.y-b.y));
 }
 
-struct History {
-    std::array<Point,2*maxPeriod> cells{};
+template<int Limit>
+struct PeriodHistory {
+    std::array<Point,2*Limit> cells{};
     int last=0,operation=0,size=0;
 
     void record(int tick,int op,Point point) {
@@ -42,13 +43,39 @@ struct History {
     }
 };
 
+using History=PeriodHistory<maxPeriod>;
+
 struct Group {
     int period;
     std::vector<int> ids;
 };
 
-class Detector {
-    std::map<int,History> history;
+// A nearby group needs both actual motion and distinct destinations.
+template<class Position,class Moving>
+inline Group nearby(std::vector<int>& ids,int period,const std::map<int,RoutingTask>& tasks,
+                    Position position,Moving moving) {
+    if (ids.size()<2) return {};
+    std::sort(ids.begin(),ids.end());
+    for (int seed:ids) {
+        if (!moving(seed)) continue;
+        std::vector<int> connected{seed};
+        for (size_t i=0;i<connected.size();++i) {
+            for (int id:ids) if (distance(position(connected[i]),position(id))<=3 &&
+                    std::find(connected.begin(),connected.end(),id)==connected.end())
+                connected.push_back(id);
+        }
+        const auto target=tasks.at(seed).target;
+        if (std::any_of(connected.begin(),connected.end(),[&](int id){return !(tasks.at(id).target==target);})) {
+            std::sort(connected.begin(),connected.end());
+            return {period,connected};
+        }
+    }
+    return {};
+}
+
+template<int Limit>
+class PeriodDetector {
+    std::map<int,PeriodHistory<Limit>> history;
 public:
     void reset(){history.clear();}
 
@@ -59,29 +86,19 @@ public:
             h.record(tick,tasks.at(a.droplet).operation,a.current);
             if (h.size>=4) active.push_back(a.droplet);
         }
-        for (int p=2;p<=maxPeriod;++p) {
+        for (int p=2;p<=Limit;++p) {
             std::vector<int> same;
             for (int id:active) if (history.at(id).repeats(p)) same.push_back(id);
             if (same.size()<2) continue;
-            std::sort(same.begin(),same.end());
             auto now=[&](int id){const auto& h=history.at(id);return h.cells[h.size-1];};
-            for (int seed:same) {
-                if (!history.at(seed).moving(p)) continue;
-                std::vector<int> ids{seed};
-                for (size_t i=0;i<ids.size();++i) {
-                    for (int id:same) if (distance(now(ids[i]),now(id))<=3 &&
-                            std::find(ids.begin(),ids.end(),id)==ids.end()) ids.push_back(id);
-                }
-                const auto target=tasks.at(seed).target;
-                if (std::any_of(ids.begin(),ids.end(),[&](int id){return !(tasks.at(id).target==target);})) {
-                    std::sort(ids.begin(),ids.end());
-                    return {p,ids};
-                }
-            }
+            auto group=nearby(same,p,tasks,now,[&](int id){return history.at(id).moving(p);});
+            if (!group.ids.empty()) return group;
         }
         return {};
     }
 };
+
+using Detector=PeriodDetector<maxPeriod>;
 
 struct Plan {
     int mover=0,requester=0;
