@@ -1,0 +1,9 @@
+layout,variant,level,method,op,original,replacement,finish,tries,completed
+new9_25,draw0,2,C,23,2,11,84,9,9
+new9_25,draw1,2,C,19,3,4,84,9,9
+new12_25,draw0,2,C,3,10,4,153,12,12
+new12_25,draw1,2,C,12,6,13,139,12,12
+new25_25,draw0,2,B,3,41,33,153,9,9
+new25_25,draw1,2,B,31,50,58,152,9,9
+new25_31,draw0,1,B,15,50,30,143,6,5
+new25_31,draw1,1,B,15,50,60,146,6,5

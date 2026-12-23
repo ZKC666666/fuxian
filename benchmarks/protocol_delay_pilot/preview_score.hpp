@@ -83,14 +83,19 @@ struct Scene {
         }
     }
 
-    int lostProgress(Point center) const {
+    Scene aimed(Point center) const {
         Scene s=*this;
         // Both newly dispatched inputs are appended last in target order.
         s.bodies.at(bodies.size()-2).goal={center.x-1,center.y};
         s.bodies.back().goal={center.x+1,center.y};
+        return s;
+    }
+
+    int lostProgress(Point center,int steps=horizon) const {
+        auto s=aimed(center);
         int loss=0;
-        for (const auto& b:s.bodies) loss-=std::max(0,distance(b.now,b.goal)-horizon);
-        for (int t=0;t<horizon;++t) s.advance();
+        for (const auto& b:s.bodies) loss-=std::max(0,distance(b.now,b.goal)-steps);
+        for (int t=0;t<steps;++t) s.advance();
         for (const auto& b:s.bodies) loss+=distance(b.now,b.goal);
         return loss;
     }

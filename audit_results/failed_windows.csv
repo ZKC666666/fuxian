@@ -1,0 +1,11 @@
+layout,variant,level,op,base,gap,max_loss
+new25_25,draw0,2,3,41,0,0
+new25_25,draw0,2,31,50,0,0
+new25_25,draw0,2,35,40,0,0
+new25_25,draw1,2,3,41,0,0
+new25_25,draw1,2,31,50,0,0
+new25_25,draw1,2,35,40,0,0
+new25_31,draw0,1,7,59,1,0
+new25_31,draw0,1,15,50,0,0
+new25_31,draw1,1,7,59,1,0
+new25_31,draw1,1,15,50,0,0

@@ -1,4 +1,4 @@
-#include "preview_score.hpp"
+#include "window_policy.hpp"
 #include <stdexcept>
 
 using namespace preview_score;
@@ -25,4 +25,12 @@ int main() {
     check(expectedTail({4,4},30,false,true)==290);
     check(expectedTail({4,4},30,true,true)==30);
     check(expectedTail({4,4},30,true,false)==0);
+    // B costs are 6, 2, 4 in this order. The trigger includes a gap of two.
+    Decision d{1,"mix_0",{{1,4},{3,4}},{1,2},1};
+    d.shortlist={{1,{7,3},3},{2,{3,3},3},{3,{5,3},3}};
+    check(window_policy::margin(d)==2);
+    check(window_policy::rank(d,d.shortlist[1],2)<window_policy::rank(d,d.shortlist[2],0));
+    d.shortlist.pop_back();
+    check(window_policy::margin(d)==4);
+    check(s.lostProgress({10,4},3)==s.lostProgress({10,4}));
 }
