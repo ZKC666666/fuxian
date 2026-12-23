@@ -53,7 +53,11 @@ set(search_end "    if (detour.remaining.empty()) return std::nullopt;")
 replace_checked(source "${search_end}"
   "    if (used_pibt_ && usesDetours()) decision_probe::afterSearch(droplet, immediate, detour.remaining);
 ${search_end}")
-file(WRITE "${CMAKE_CURRENT_BINARY_DIR}/router.cpp" "#include \"retry_choice.hpp\"\n#include \"decision_probe.hpp\"\n${source}")
+replace_checked(source "    if (!cycle && !stalled && !immediate) return std::nullopt;"
+  "    if (!cycle && !stalled && !immediate) return std::nullopt;
+    if (auto* log = cycle_probe::audit)
+        log->attempts.push_back({log->tick,droplet,stalled,cycle,immediate,allowed(target)});")
+file(WRITE "${CMAKE_CURRENT_BINARY_DIR}/router.cpp" "#include \"retry_choice.hpp\"\n#include \"decision_probe.hpp\"\n#include \"cycle_probe.hpp\"\n${source}")
 set(transfer "${snapshot}/src/priority_transfer.cpp")
 set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS "${transfer}")
 file(READ "${transfer}" transfer_source)
@@ -110,7 +114,10 @@ replace_checked(pibt_source "    std::vector<PibtAgent> agents;"
 replace_checked(pibt_source "const auto assigned = assignPibtStep(agents, geometry_);"
   "auto assigned = assignPibtStep(agents, geometry_);
     if (assigned.complete && conflict::current) (*conflict::current)(agents, geometry_, assigned);")
-file(WRITE "${CMAKE_CURRENT_BINARY_DIR}/pibt_router.cpp" "#include \"conflict_hook.hpp\"\n${pibt_source}")
+replace_checked(pibt_source "    if (usesInheritance()) rememberClearance(assigned,agents);"
+  "    if (cycle_probe::current) (*cycle_probe::current)(*this,agents,assigned);
+    if (usesInheritance()) rememberClearance(assigned,agents);")
+file(WRITE "${CMAKE_CURRENT_BINARY_DIR}/pibt_router.cpp" "#include \"cycle_probe.hpp\"\n#include \"conflict_hook.hpp\"\n${pibt_source}")
 # Record candidates after the archived availability checks. No replica of
 # the legality filter is used to decide where an operation can be moved.
 foreach(unit placement upper_layer)
@@ -170,6 +177,10 @@ set_property(SOURCE pilot.cpp APPEND PROPERTY OBJECT_DEPENDS
     "${CMAKE_CURRENT_SOURCE_DIR}/site_replay.inc"
     "${CMAKE_CURRENT_SOURCE_DIR}/site_preview.inc"
     "${CMAKE_CURRENT_SOURCE_DIR}/preview_audit.inc"
+    "${CMAKE_CURRENT_SOURCE_DIR}/cycle_trials.inc"
+    "${CMAKE_CURRENT_SOURCE_DIR}/cycle_sensitivity.inc"
+    "${CMAKE_CURRENT_SOURCE_DIR}/cycle_probe.hpp"
+    "${CMAKE_CURRENT_SOURCE_DIR}/cycle_recovery.hpp"
     "${CMAKE_CURRENT_SOURCE_DIR}/window_trace.inc"
     "${CMAKE_CURRENT_SOURCE_DIR}/window_policy.hpp"
     "${CMAKE_CURRENT_SOURCE_DIR}/preview_score.hpp"
@@ -186,3 +197,5 @@ target_include_directories(protocol_delay PRIVATE "${snapshot}/src")
 target_link_libraries(protocol_delay PRIVATE dmf_core)
 add_executable(preview_tests test_preview.cpp)
 target_link_libraries(preview_tests PRIVATE dmf_core)
+add_executable(cycle_tests test_cycles.cpp)
+target_link_libraries(cycle_tests PRIVATE dmf_core)

@@ -14,6 +14,7 @@
 #include "site_probe.hpp"
 #include "preview_score.hpp"
 #include "window_policy.hpp"
+#include "cycle_recovery.hpp"
 #include "blockage_probe.hpp"
 #include "dependency_snapshot.hpp"
 #include "decision_probe.hpp"
@@ -343,10 +344,15 @@ void probeOwners(std::ostream& out, int groups, int pct, int seed, bool focus) {
 #include "site_replay.inc"
 #include "site_preview.inc"
 #include "preview_audit.inc"
+#include "cycle_trials.inc"
 }  // namespace
 
 int main(int argc, char** argv) {
     try {
+        if (argc==4 && std::string(argv[1])=="--cycles") {
+            cycle_trials::run(argv[2],argv[3]);
+            return 0;
+        }
         if (argc==4 && std::string(argv[1])=="--preview-audit") {
             preview_audit::run(argv[2],argv[3]);
             return 0;
