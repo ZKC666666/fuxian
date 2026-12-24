@@ -360,6 +360,10 @@ void probeOwners(std::ostream& out, int groups, int pct, int seed, bool focus) {
 
 int main(int argc, char** argv) {
     try {
+        if (argc==3 && std::string(argv[1])=="--freeze-trace") {
+            swap_inputs::freezeGroup(argv[2],"trace");
+            return 0;
+        }
         if (argc==6 && std::string(argv[1])=="--wave-example") {
             wave_trials::example(argv[2],argv[3],argv[4],std::stoi(argv[5]));
             return 0;

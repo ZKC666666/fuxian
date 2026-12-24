@@ -3,13 +3,14 @@ using preview_audit::Case;
 using preview_audit::Path;
 
 std::vector<Case> batch(const std::string& group) {
-    const bool replicate=group=="replica";
+    const bool fresh=group=="trace";
+    const bool replicate=group=="replica" || fresh;
     const bool dense=group=="dense" || replicate, hard=group!="normal";
     require(dense || group=="normal" || group=="stress","unknown swap group");
     const auto sizes=dense?std::vector<int>{15,16}:std::vector<int>{9,12,15,25};
-    const int first=replicate?12000:dense?8800:hard?7400:6500;
+    const int first=fresh?15000:replicate?12000:dense?8800:hard?7400:6500;
     const int layouts=replicate?32:dense?16:8;
-    const int draws=replicate?8:4;
+    const int draws=replicate && !fresh?8:4;
     std::vector<Case> cases;
     for (int n:sizes) for (int block=first; block<first+layouts; block+=8)
         for (auto in:priority_trials::unseen(n,block)) {
@@ -37,7 +38,7 @@ std::vector<Case> batch(const std::string& group) {
                 cases.push_back({random,"random"});
             }
         }
-    require(cases.size()==(replicate?1024:hard?256:384),"incorrect number of swap cases");
+    require(cases.size()==(fresh?512:replicate?1024:hard?256:384),"incorrect number of swap cases");
     return cases;
 }
 
