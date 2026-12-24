@@ -300,6 +300,7 @@ set_property(SOURCE pilot.cpp APPEND PROPERTY OBJECT_DEPENDS
     "${CMAKE_CURRENT_SOURCE_DIR}/branch_trace.inc"
     "${CMAKE_CURRENT_SOURCE_DIR}/slack_trials.inc"
     "${CMAKE_CURRENT_SOURCE_DIR}/wait_trials.inc"
+    "${CMAKE_CURRENT_SOURCE_DIR}/order_trials.inc"
     "${CMAKE_CURRENT_SOURCE_DIR}/wait_probe.hpp"
     "${CMAKE_CURRENT_SOURCE_DIR}/wave_profile.hpp"
     "${CMAKE_CURRENT_SOURCE_DIR}/swap_timing.hpp"
