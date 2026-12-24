@@ -1,0 +1,5 @@
+age,rule,mask,candidates,alerted,hit,positives,f1
+1,loop,16,41,762,111,892,0.13422
+2,stationary+opposed,32772,201,1273,174,892,0.16074
+3,linked_all,4096,221,706,173,892,0.21652
+4,same,128,211,923,255,892,0.28099
