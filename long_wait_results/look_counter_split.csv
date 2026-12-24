@@ -1,0 +1,11 @@
+h,gate,n,shorter,saved
+10,no_check,491,446,2.487
+10,only_closed,235,45,0.404
+10,no_path,158,29,-0.038
+10,found,8,8,-7.75
+20,no_check,171,160,7.708
+20,only_closed,110,28,1.618
+20,no_path,58,12,0.017
+30,no_check,87,84,10.299
+30,only_closed,91,25,2.242
+30,no_path,47,10,0.128

@@ -48,6 +48,11 @@ struct StallObserver {
         return r.fields_.at(key).at(r.index(p));
     }
     static const auto& previous(const Router& r) { return r.previous_positions_; }
+    static int searchResult(const Router& r,int id) {
+        const auto it=r.detours_.find(id);
+        if(it==r.detours_.end() || !it->second.searchStep || it->second.searchStep!=r.routing_step_) return 0;
+        return it->second.remaining.empty() ? -1 : 1;
+    }
     static int restrictedBy(const Router& r,int id,Point p) {
         if (r.blocked_.at(r.index(p))) return -1;
         return r.upcomingBlocks(p,r.reservedFor(id)) ? r.upcomingRegion(p) : 0;

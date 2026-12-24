@@ -10,6 +10,10 @@ build-v1.4-check/
 build-v1.4-release/
 build-v1.4-snapshot-check/
 out/
+/long_wait_results/look_[0-3].csv
+/long_wait_results/unseen26_[0-3].csv
+/long_wait_results/*_detail_[0-3].csv
+/long_wait_detail/
 /mechanism_results/paths_*.csv
 .vs/
 .agents/
