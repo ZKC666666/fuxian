@@ -85,11 +85,40 @@ void distances(std::ostream& out,const Trial& base,int n,int tick,int id,Point f
     } else out << priority_check::distance(it->from,partner.target);
 }
 
-void process(const Case& c,std::ostream& inputs,std::ostream& events) {
+// Compact trajectory archive. A dot represents an actual wait, not a missing command.
+void archive(std::ostream& out,const Case& c,int index,const Trial& trial) {
+    const auto& log=trial.result.log;
+    const int count=4*c.input.count;
+    std::vector<Point> starts(count+1);
+    std::vector<std::string> paths(count+1);
+    for (const auto& pulse:trial.result.history.pulses) {
+        for (const auto& move:pulse.moves) {
+            auto& path=paths.at(move.droplet);
+            if (path.empty()) starts[move.droplet]=move.from;
+            path+=branch_trace::symbol(move);
+        }
+    }
+    out << c.prefix(index?'S':'R') << index << ',' << log.finish << ',';
+    if (log.finish>0) {
+        for (int id=1;id<=count;++id) {
+            const auto& r=log.routes.at(id);
+            const auto& path=paths[id];
+            const Point p=path.empty()?r.target:starts[id];
+            require(int(path.size())==r.moved+r.idle,"incomplete movement trace");
+            if (id>1) out << ' ';
+            out << r.issued << '/' << p.x << '/' << p.y << '/' << r.arrival << '/'
+                << r.target.x << '/' << r.target.y << '/' << path;
+        }
+    }
+    out << '\n';
+}
+
+void process(const Case& c,std::ostream& inputs,std::ostream& events,std::ostream* paths=nullptr) {
     const int n=c.input.count;
     Probe scan;
     const Trial base(c,'B',scan.hook(),scan.original());
     const Trial plain(c,'B');
+    if (paths) archive(*paths,c,0,base);
     dependency_trials::match(base.result.history,plain.result.history);
     require(base.modules==plain.modules && base.result.log.finish==plain.result.log.finish,
             "observation changed baseline");
@@ -104,6 +133,7 @@ void process(const Case& c,std::ostream& inputs,std::ostream& events) {
         const Trial alt(c,'B',intervention.hook(),intervention.original());
         require(intervention.swaps==1 && alt.modules==base.modules,"invalid order replay");
         conflict_trials::checkChange(base.result.history,alt.result.history,e);
+        if (paths) archive(*paths,c,index+1,alt);
         events << c.prefix('S') << ++index << ',' << e.step << ',' << e.first << ',' << e.second << ',';
         distances(events,base,n,e.step,e.first,e.from1);
         events << ',';
@@ -175,21 +205,35 @@ void run(const Path& root,const std::string& mode) {
         swap_inputs::freezeGroup(root,"order");
         return;
     }
-    require(mode=="run","unknown order study");
+    if (mode=="freeze-screen") {
+        swap_inputs::freezeGroup(root,"screen");
+        return;
+    }
+    const bool capture=mode=="order" || mode=="screen";
+    require(capture || mode=="run","unknown order study");
     conflict_trials::verifySwap();
-    const auto batch=swap_inputs::batch("order");
-    wave_trials::checkInputs(root/"order",batch);
-    std::ofstream inputs(root/"baseline.csv"),events(root/"events.csv");
+    const auto batch=swap_inputs::batch(capture?mode:"order");
+    const auto dir=capture?root/mode:root;
+    wave_trials::checkInputs(capture?dir:root/"order",batch);
+    std::ofstream inputs(dir/"baseline.csv"),events(dir/"events.csv"),paths;
+    if (capture) {
+        paths.open(dir/"paths.csv");
+        paths << "layout,variant,level,method,index,finish,routes\n";
+    }
     inputs << "layout,variant,level,method,n,finish,competing,protected,choices,arrivals\n";
     events << "layout,variant,level,method,index,tick,a,b,dist_a,peer_a,dist_b,peer_b,"
               "from_a,from_b,base_a,base_b,alt_a,alt_b,finish,arrivals\n";
     delay_pilot::timelineEnabled=true;
     int done=0;
     for (const auto& c:batch) {
-        process(c,inputs,events);
+        process(c,inputs,events,capture?&paths:nullptr);
         if (++done%32==0) {
             inputs.flush();
             events.flush();
+            if (capture) {
+                paths.flush();
+                require(paths.good(),"trace write error");
+            }
             require(inputs.good() && events.good(),"order output error");
             std::cout << done << "/" << batch.size() << " complete" << std::endl;
         }

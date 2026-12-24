@@ -1,0 +1,6 @@
+group,total,save10,cost10,pct_save,pct_cost,pct_large,sum_gain,tick_median,active_median,neighbors_median,changed_jobs_median,linked_jobs_median,ready_delay_median,leader_idle_median,leader_motion_median,terminal_motion_median,terminal_idle_median,inputs,early,linked,other,is_actor,direct,multiple,other_chain,other_ready_chain,ready_later,ready10,idle_and_motion,more_idle,motion_later,neither_earlier
+save10,467,467,0,100.0,0.0,100.0,9005,16,29,2,11,3,25,16,8,0,0,463,333,404,380,73,63,46,107,107,467,464,345,433,379,119
+save,1419,0,0,0.0,0.0,0.0,5096,19,28,2,10,2,4,1,2,0,0,1322,781,1138,1190,149,115,60,165,153,1187,391,428,812,827,501
+same,2848,0,0,0.0,0.0,0.0,0,35.0,17.0,1.0,3.0,1.0,0.0,0.0,0.0,0.0,0.0,1586,643,1503,2613,90,28,25,50,8,115,43,38,126,148,1254
+cost,1736,0,0,0.0,0.0,0.0,-6351,22.0,27.0,2.0,9.0,2.0,4.0,2.0,0.0,0.0,0.0,1481,806,1332,1369,264,127,89,206,193,1363,423,536,1065,862,879
+cost10,536,0,536,0.0,100.0,100.0,-9821,19.0,29.0,2.0,11.0,3.0,22.0,13.0,8.0,0.0,0.0,505,317,461,410,95,71,46,115,115,522,516,384,474,434,307
