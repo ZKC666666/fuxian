@@ -366,6 +366,7 @@ void probeOwners(std::ostream& out, int groups, int pct, int seed, bool focus) {
 #include "mechanism_trials.inc"
 #include "long_wait_trials.inc"
 #include "onset_trials.inc"
+#include "adaptive_policy.inc"
 #include "adaptive_trials.inc"
 }  // namespace
 
