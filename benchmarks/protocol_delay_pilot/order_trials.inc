@@ -113,11 +113,18 @@ void archive(std::ostream& out,const Case& c,int index,const Trial& trial) {
     out << '\n';
 }
 
-void process(const Case& c,std::ostream& inputs,std::ostream& events,std::ostream* paths=nullptr) {
+void process(const Case& c,std::ostream& inputs,std::ostream& events,std::ostream* paths=nullptr,
+             bool earlyInputs=false) {
     const int n=c.input.count;
     Probe scan;
     const Trial base(c,'B',scan.hook(),scan.original());
     const Trial plain(c,'B');
+    if (earlyInputs) {
+        auto& choices=scan.choices;
+        choices.erase(std::remove_if(choices.begin(),choices.end(),[n](const Event& e) {
+            return e.step>20 || e.first>2*n || e.second>2*n;
+        }),choices.end());
+    }
     if (paths) archive(*paths,c,0,base);
     dependency_trials::match(base.result.history,plain.result.history);
     require(base.modules==plain.modules && base.result.log.finish==plain.result.log.finish,
@@ -209,12 +216,17 @@ void run(const Path& root,const std::string& mode) {
         swap_inputs::freezeGroup(root,"screen");
         return;
     }
+    if (mode=="freeze-look") {
+        swap_inputs::freezeGroup(root,"look");
+        return;
+    }
     const bool capture=mode=="order" || mode=="screen";
-    require(capture || mode=="run","unknown order study");
+    const bool early=mode=="look";
+    require(capture || early || mode=="run","unknown order study");
     conflict_trials::verifySwap();
-    const auto batch=swap_inputs::batch(capture?mode:"order");
-    const auto dir=capture?root/mode:root;
-    wave_trials::checkInputs(capture?dir:root/"order",batch);
+    const auto batch=swap_inputs::batch(capture || early?mode:"order");
+    const auto dir=capture || early?root/mode:root;
+    wave_trials::checkInputs(capture || early?dir:root/"order",batch);
     std::ofstream inputs(dir/"baseline.csv"),events(dir/"events.csv"),paths;
     if (capture) {
         paths.open(dir/"paths.csv");
@@ -226,7 +238,7 @@ void run(const Path& root,const std::string& mode) {
     delay_pilot::timelineEnabled=true;
     int done=0;
     for (const auto& c:batch) {
-        process(c,inputs,events,capture?&paths:nullptr);
+        process(c,inputs,events,capture?&paths:nullptr,early);
         if (++done%32==0) {
             inputs.flush();
             events.flush();

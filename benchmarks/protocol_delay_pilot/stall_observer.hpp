@@ -21,6 +21,12 @@ struct StallObserver {
     static const auto& liveTasks(const Router& r) { return r.tasks_; }
     static const auto& planned(const Router& r) { return r.pending_; }
     static const auto& positions(const Router& r) { return r.positions_; }
+    static const auto& distances(const Router& r,int id) {
+        return r.fields_.at({r.index(r.tasks_.at(id).target),r.reservedFor(id)});
+    }
+    static const auto& obstacles(const Router& r) { return r.blocked_; }
+    static const auto& regions(const Router& r) { return r.upcoming_region_; }
+    static int allowedRegion(const Router& r,int id) { return r.reservedFor(id); }
     static void logSearches(const Router& r, std::ostream& out, int run, int step) {
         for (const auto& [id,state]:r.detours_) {
             if (state.searchStep!=r.routing_step_ || !state.searchStep) continue;

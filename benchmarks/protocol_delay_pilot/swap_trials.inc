@@ -88,7 +88,7 @@ struct Trial {
 
     Trial(const Case& c,char method,const StepObserver& observe={},
           const StepObserver& beforeRecovery={},Recovery::Choice* onPlan=nullptr,
-          preview_audit::Options options={}) {
+          preview_audit::Options options={},const cycle_probe::Hook& examine={}) {
         const Config config{c.input.side,c.input.review};
         if (method!='A') clock.firstPair=[&,config,method](const auto& tasks,const auto& pos,const auto& sites) {
             decision.base={tasks,sites};
@@ -100,6 +100,7 @@ struct Trial {
             if (beforeRecovery) beforeRecovery(clock.tick,agents,assignment);
             recovery.act(clock.tick,r,agents,assignment);
             if (observe) observe(clock.tick,agents,assignment);
+            if (examine) examine(r,agents,assignment);
         };
         cycle_probe::Scope scope(&hook,nullptr);
         preview_score::Selector placer{'B',config.side,config.review};

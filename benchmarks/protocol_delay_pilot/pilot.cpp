@@ -361,10 +361,15 @@ void probeOwners(std::ostream& out, int groups, int pct, int seed, bool focus) {
 #include "slack_trials.inc"
 #include "wait_trials.inc"
 #include "order_trials.inc"
+#include "horizon_trials.inc"
 }  // namespace
 
 int main(int argc, char** argv) {
     try {
+        if (argc==4 && std::string(argv[1])=="--horizon") {
+            horizon_trials::run(argv[2],argv[3]);
+            return 0;
+        }
         if (argc==4 && std::string(argv[1])=="--order-study") {
             order_trials::run(argv[2],argv[3]);
             return 0;
