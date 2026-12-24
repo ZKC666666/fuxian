@@ -1,0 +1,7 @@
+first,benefit,loss,sensitive,neutral,unclear,timeout
+benefit,82,0,3,0,4,0
+loss,0,107,5,0,7,0
+sensitive,0,0,158,0,25,0
+neutral,0,0,0,136,3,0
+unclear,17,5,32,7,75,0
+timeout,0,0,0,0,0,0

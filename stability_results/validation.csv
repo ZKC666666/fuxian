@@ -1,0 +1,2 @@
+rule,candidates,precision_lift_lo,precision_lift_hi,mean_lo,mean_hi,matched_wires,wires,runs,base,saved,pct,lo,hi,win,tie,lose,big_win,big_loss
+b_slack & swap16,293,-14.881,4.889,-4.089,0.604,21,32,2048,229132,-1412,-0.616,-2.219,0.568,379,1248,421,47,126
