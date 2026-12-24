@@ -10,6 +10,7 @@ build-v1.4-check/
 build-v1.4-release/
 build-v1.4-snapshot-check/
 out/
+/mechanism_results/paths_*.csv
 .vs/
 .agents/
 skills-lock.json

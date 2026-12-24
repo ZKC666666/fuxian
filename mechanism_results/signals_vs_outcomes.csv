@@ -1,0 +1,5 @@
+field,matches,faster,slower,actual,mean
+third_total,2262,1389,419,2262,5.52078
+third_peak,1781,1300,283,1508,7.13307
+early_wait,1560,617,629,811,-0.00128
+predicted,1008,369,447,470,-0.46627

@@ -1,0 +1,3 @@
+kind,wires,base,cost,saved,pct,lo,hi,win,tie,lose,mean_gain,timeouts,big_win,big_loss
+rule,51,235782,233179,2603,1.104,-1.084,3.444,675,681,692,1.271,0,253,208
+first,64,235782,233019,2763,1.1718,-0.309,2.686,798,621,629,1.34912,0,306,188
