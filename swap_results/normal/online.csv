@@ -1,0 +1,5 @@
+group,method,cases,done,done_pct,total,p90,worst10_mean,eligible,accepted
+normal,A,384,384,100.0,45265,154,168.718,96,0
+normal,B,384,384,100.0,45395,157,167.256,96,96
+normal,C,384,384,100.0,45360,157,167.41,96,68
+normal,D,384,384,100.0,45276,156,167.359,96,72

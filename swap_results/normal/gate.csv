@@ -1,0 +1,7 @@
+group,method,accept,cases,faster,same,slower,rescued,lost,both_timeout
+normal,B,1,96,31,25,40,0,0,0
+normal,B,0,0,0,0,0,0,0,0
+normal,C,1,68,24,12,32,0,0,0
+normal,C,0,28,7,13,8,0,0,0
+normal,D,1,72,26,18,28,0,0,0
+normal,D,0,24,5,7,12,0,0,0

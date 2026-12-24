@@ -1,0 +1,7 @@
+group,method,accept,cases,faster,same,slower,rescued,lost,both_timeout
+dense,B,1,140,87,9,44,0,0,0
+dense,B,0,0,0,0,0,0,0,0
+dense,C,1,88,54,5,29,0,0,0
+dense,C,0,52,33,4,15,0,0,0
+dense,D,1,88,61,3,24,0,0,0
+dense,D,0,52,26,6,20,0,0,0

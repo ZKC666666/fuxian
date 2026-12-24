@@ -1,0 +1,5 @@
+group,method,cases,done,done_pct,total,p90,worst10_mean,eligible,accepted
+stress,A,256,256,100.0,35454,180,187.923,68,0
+stress,B,256,256,100.0,35345,179,189.308,68,68
+stress,C,256,256,100.0,35540,181,192.038,68,32
+stress,D,256,256,100.0,35320,179,189.308,68,60

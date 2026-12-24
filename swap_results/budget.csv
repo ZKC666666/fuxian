@@ -1,0 +1,5 @@
+group,method,reverted,kept_swaps,done,total,saved,faster,same,slower,rescued,lost,both_timeout
+all,A,0,0,896,109448,0,0,896,0,0,0,0
+all,B,0,304,896,108897,551,160,627,109,0,0,0
+all,C,0,188,896,109170,278,91,726,79,0,0,0
+all,D,304,0,896,109448,0,0,896,0,0,0,0

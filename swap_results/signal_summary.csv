@@ -1,0 +1,5 @@
+group,eligible,steps,transfers,applied,native,backtracks,searches,scores_changed,decisions_changed,diff_C_D,saved_D_vs_X,faster,same,slower,rescued,lost,both_timeout
+normal,96,1120,296,296,0,0,56,32,8,28,-16,2,89,5,0,0,0
+stress,68,1136,300,300,0,0,96,16,4,28,25,3,64,1,0,0,0
+dense,140,2912,2576,2468,0,0,600,100,16,48,-78,4,124,12,0,0,0
+all,304,5168,3172,3064,0,0,752,148,28,104,-69,9,277,18,0,0,0

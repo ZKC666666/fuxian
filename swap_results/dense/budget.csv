@@ -1,0 +1,5 @@
+group,method,reverted,kept_swaps,done,total,saved,faster,same,slower,rescued,lost,both_timeout
+dense,A,0,0,256,28729,0,0,256,0,0,0,0
+dense,B,0,140,256,28157,572,87,125,44,0,0,0
+dense,C,0,88,256,28270,459,54,173,29,0,0,0
+dense,D,140,0,256,28729,0,0,256,0,0,0,0

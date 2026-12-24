@@ -18,6 +18,7 @@
 #include "detour_choices.hpp"
 #include "detour_prediction.hpp"
 #include "progress_detector.hpp"
+#include "swap_policy.hpp"
 #include "blockage_probe.hpp"
 #include "dependency_snapshot.hpp"
 #include "decision_probe.hpp"
@@ -352,12 +353,17 @@ void probeOwners(std::ostream& out, int groups, int pct, int seed, bool focus) {
 #include "prediction_trials.inc"
 #include "long_cycle_trials.inc"
 #include "swap_inputs.inc"
+#include "swap_trials.inc"
 }  // namespace
 
 int main(int argc, char** argv) {
     try {
         if (argc==3 && std::string(argv[1])=="--freeze-swap") {
             swap_inputs::freeze(argv[2]);
+            return 0;
+        }
+        if (argc==4 && std::string(argv[1])=="--site-swap") {
+            swap_trials::run(argv[2],argv[3]);
             return 0;
         }
         if (argc==5 && std::string(argv[1])=="--long-cycle") {

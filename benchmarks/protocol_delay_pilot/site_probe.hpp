@@ -17,6 +17,10 @@ inline long long elapsed(Clock::time_point start) {
 }
 
 struct Timing {
+    using WaveChoice=std::function<std::pair<int,int>(const std::vector<RoutingTask>&,
+        const DropletPositions&,const std::vector<UpcomingBlockage>&)>;
+    WaveChoice firstPair;
+    long long choiceNs=0;
     std::vector<long long> cycles,placement;
     std::vector<int> firstWave;
     const DropletPositions* previous=nullptr;

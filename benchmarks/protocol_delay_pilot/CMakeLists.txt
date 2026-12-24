@@ -57,7 +57,22 @@ replace_checked(source "    if (!cycle && !stalled && !immediate) return std::nu
   "    if (!cycle && !stalled && !immediate) return std::nullopt;
     if (auto* log = cycle_probe::audit)
         log->attempts.push_back({log->tick,droplet,stalled,cycle,immediate,allowed(target)});")
-file(WRITE "${CMAKE_CURRENT_BINARY_DIR}/router.cpp" "#include \"retry_choice.hpp\"\n#include \"decision_probe.hpp\"\n#include \"cycle_probe.hpp\"\n${source}")
+# Only main-thread builds and the blocking wait enter these counters.
+foreach(call IN ITEMS "    auto field = CostFieldUpdater::build(key, *field_snapshot_);"
+                      "    field = CostFieldUpdater::build(key, *field_snapshot_);")
+  replace_checked(source "${call}"
+    "    swap_timing::Timer fieldTimer(&swap_timing::Stats::field_ns);
+${call}
+    fieldTimer.stop();")
+endforeach()
+replace_checked(source "        auto updated = field_updater_.wait(key, field_snapshot_->version);"
+  "        swap_timing::Timer waitTimer(&swap_timing::Stats::wait_ns);
+        auto updated = field_updater_.wait(key, field_snapshot_->version);
+        waitTimer.stop();")
+replace_checked(source "    const auto allowed = [&](Point p) {"
+  "    swap_timing::Timer bfsTimer(&swap_timing::Stats::bfs_ns);
+    const auto allowed = [&](Point p) {")
+file(WRITE "${CMAKE_CURRENT_BINARY_DIR}/router.cpp" "#include \"swap_timing.hpp\"\n#include \"retry_choice.hpp\"\n#include \"decision_probe.hpp\"\n#include \"cycle_probe.hpp\"\n${source}")
 set(transfer "${snapshot}/src/priority_transfer.cpp")
 set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS "${transfer}")
 file(READ "${transfer}" transfer_source)
@@ -111,13 +126,22 @@ file(READ "${pibt_router}" pibt_source)
 replace_checked(pibt_source "    std::vector<PibtAgent> agents;"
   "    if (conflict::beforeAssignment) (*conflict::beforeAssignment)(order);
     std::vector<PibtAgent> agents;")
+# The priority-transfer reference assignment is inside inheritPriority.
+# Neither observer nor cycle recovery (which may call soloPath) is charged here.
+replace_checked(pibt_source "    if (usesInheritance()) inheritPriority(agents);"
+  "    swap_timing::Timer assignmentTimer(&swap_timing::Stats::pibt_ns);
+    if (usesInheritance()) inheritPriority(agents);")
 replace_checked(pibt_source "const auto assigned = assignPibtStep(agents, geometry_);"
   "auto assigned = assignPibtStep(agents, geometry_);
+    assignmentTimer.stop();
     if (assigned.complete && conflict::current) (*conflict::current)(agents, geometry_, assigned);")
 replace_checked(pibt_source "    if (usesInheritance()) rememberClearance(assigned,agents);"
   "    if (cycle_probe::current) (*cycle_probe::current)(*this,agents,assigned);
-    if (usesInheritance()) rememberClearance(assigned,agents);")
-file(WRITE "${CMAKE_CURRENT_BINARY_DIR}/pibt_router.cpp" "#include \"cycle_probe.hpp\"\n#include \"conflict_hook.hpp\"\n${pibt_source}")
+    if (usesInheritance()) {
+        swap_timing::Timer clearanceTimer(&swap_timing::Stats::pibt_ns);
+        rememberClearance(assigned,agents);
+    }")
+file(WRITE "${CMAKE_CURRENT_BINARY_DIR}/pibt_router.cpp" "#include \"swap_timing.hpp\"\n#include \"cycle_probe.hpp\"\n#include \"conflict_hook.hpp\"\n${pibt_source}")
 # Record candidates after the archived availability checks. No replica of
 # the legality filter is used to decide where an operation can be moved.
 foreach(unit placement upper_layer)
@@ -133,7 +157,39 @@ foreach(unit placement upper_layer)
       "    const auto startPlacement=site_probe::timer ? site_probe::Clock::now() : site_probe::Clock::time_point{};
     std::vector<RoutingTask> tasks;")
     replace_checked(code "    return tasks;"
-      "    if (site_probe::timer) site_probe::timer->placement.push_back(site_probe::elapsed(startPlacement));
+      "    auto* stats=site_probe::timer;
+    if (stats && stats->tick==3 && stats->firstPair) {
+        const auto begin=site_probe::Clock::now();
+        const auto pair=stats->firstPair(tasks,positions_,upcomingBlockages());
+        if (pair.first>=0) {
+            auto& left=tasks.at(2*pair.first);
+            auto& right=tasks.at(2*pair.second);
+            auto& a=placements_.at(left.operation);
+            auto& b=placements_.at(right.operation);
+            if (!a.module || !b.module || a.running || b.running || !a.arrived.empty() ||
+                !b.arrived.empty() || a.module->side!=b.module->side || left.operation==right.operation)
+                throw std::logic_error(\"invalid initial module exchange\");
+            chip_.release(a.module->id,left.operation);
+            chip_.release(b.module->id,right.operation);
+            std::swap(a.module,b.module);
+            for (int k:{pair.first,pair.second}) {
+                const auto op=tasks.at(2*k).operation;
+                auto& p=placements_.at(op);
+                chip_.reserve(p.module->id,op);
+                const auto goals=targetsFor(dag_.operationType(op),*p.module,p.inputs.size());
+                for (int slot=0;slot<2;++slot) {
+                    auto& route=tasks.at(2*k+slot);
+                    if (route.operation!=op || route.droplet!=p.inputs.at(slot))
+                        throw std::logic_error(\"inconsistent input order\");
+                    route.module_id=p.module->id;
+                    route.target=goals.at(slot);
+                    p.targets.at(route.droplet)=route.target;
+                }
+            }
+        }
+        stats->choiceNs=site_probe::elapsed(begin);
+    }
+    if (stats) stats->placement.push_back(site_probe::elapsed(startPlacement));
     return tasks;")
     replace_checked(code "        const auto module = chip_.nearestFree(positions, profile->second, occupied, dropletSide());"
       "        if (site_probe::active) site_probe::active->eligible.clear();
@@ -181,6 +237,10 @@ set_property(SOURCE pilot.cpp APPEND PROPERTY OBJECT_DEPENDS
     "${CMAKE_CURRENT_SOURCE_DIR}/detour_trials.inc"
     "${CMAKE_CURRENT_SOURCE_DIR}/prediction_trials.inc"
     "${CMAKE_CURRENT_SOURCE_DIR}/long_cycle_trials.inc"
+    "${CMAKE_CURRENT_SOURCE_DIR}/swap_inputs.inc"
+    "${CMAKE_CURRENT_SOURCE_DIR}/swap_policy.hpp"
+    "${CMAKE_CURRENT_SOURCE_DIR}/swap_trials.inc"
+    "${CMAKE_CURRENT_SOURCE_DIR}/swap_timing.hpp"
     "${CMAKE_CURRENT_SOURCE_DIR}/progress_detector.hpp"
     "${CMAKE_CURRENT_SOURCE_DIR}/detour_prediction.hpp"
     "${CMAKE_CURRENT_SOURCE_DIR}/detour_choices.hpp"

@@ -1,0 +1,7 @@
+group,method,accept,cases,faster,same,slower,rescued,lost,both_timeout
+stress,B,1,68,42,1,25,0,0,0
+stress,B,0,0,0,0,0,0,0,0
+stress,C,1,32,13,1,18,0,0,0
+stress,C,0,36,29,0,7,0,0,0
+stress,D,1,60,38,1,21,0,0,0
+stress,D,0,8,4,0,4,0,0,0

@@ -1,0 +1,5 @@
+group,method,reverted,kept_swaps,done,total,saved,faster,same,slower,rescued,lost,both_timeout
+stress,A,0,0,256,35454,0,0,256,0,0,0,0
+stress,B,0,68,256,35345,109,42,189,25,0,0,0
+stress,C,0,32,256,35540,-86,13,225,18,0,0,0
+stress,D,68,0,256,35454,0,0,256,0,0,0,0

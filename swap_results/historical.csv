@@ -1,0 +1,5 @@
+level,layout,variant,op,task,wave,tick,eligible,rank,module,slow,center2,arrived,finish,own_wait,peer_count,peer_wait,peer_arrival,late_peers,all_wait,commands
+2,new12_25,draw0,18,check_5,first,3,11,0,8,34,241,46,211,15,10,31,256,0,140,1067
+2,new12_25,draw0,18,check_5,first,3,11,3,12,28,289,36,182,12,10,31,256,0,134,1063
+2,new12_25,draw1,18,check_5,first,3,11,0,8,34,241,46,163,15,10,31,256,0,130,895
+2,new12_25,draw1,18,check_5,first,3,11,3,12,28,289,36,187,12,10,31,256,0,121,896
