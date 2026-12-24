@@ -56,6 +56,9 @@ function(wave_scope name anchor part)
   set(${name} "${${name}}" PARENT_SCOPE)
 endfunction()
 set(search_end "    if (detour.remaining.empty()) return std::nullopt;")
+replace_checked(source "void Router::environmentChanged() {"
+  "void Router::environmentChanged() {
+    decision_probe::recordClear(detours_);")
 replace_checked(source "${search_end}"
   "    if (used_pibt_ && usesDetours()) decision_probe::afterSearch(droplet, immediate, detour.remaining);
 ${search_end}")
@@ -272,6 +275,7 @@ set_property(SOURCE pilot.cpp APPEND PROPERTY OBJECT_DEPENDS
     "${CMAKE_CURRENT_SOURCE_DIR}/swap_policy.hpp"
     "${CMAKE_CURRENT_SOURCE_DIR}/swap_trials.inc"
     "${CMAKE_CURRENT_SOURCE_DIR}/wave_trials.inc"
+    "${CMAKE_CURRENT_SOURCE_DIR}/branch_trace.inc"
     "${CMAKE_CURRENT_SOURCE_DIR}/wave_profile.hpp"
     "${CMAKE_CURRENT_SOURCE_DIR}/swap_timing.hpp"
     "${CMAKE_CURRENT_SOURCE_DIR}/progress_detector.hpp"

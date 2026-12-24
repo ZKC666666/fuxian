@@ -1,5 +1,6 @@
 #pragma once
 #include "dmf/router.hpp"
+#include <array>
 
 // These hooks are compiled only into the benchmark's private copy of dmf_core.
 namespace decision_probe {
@@ -14,8 +15,18 @@ struct Replay {
     int step=0, omitAt=0, drop=0, hits=0;
     bool transfer=false;
     std::vector<Search>* searches=nullptr;
+    std::vector<std::array<int,3>>* cleared=nullptr;
 };
 inline thread_local Replay* current=nullptr;
+
+template<class States>
+inline void recordClear(const States& states) {
+    if (!current || !current->cleared) return;
+    for (const auto& [id,state]:states) {
+        if (state.stationary>0)
+            current->cleared->push_back({current->step,id,state.stationary});
+    }
+}
 
 struct Scope {
     Replay* previous=current;

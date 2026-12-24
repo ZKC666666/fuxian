@@ -77,6 +77,8 @@ Pair select(Decision& d,const DropletPositions& pos,Config cfg,char method) {
     return d.accept?d.pair:unchanged;
 }
 
+using StepObserver=std::function<void(int,const std::vector<PibtAgent>&,PibtAssignment&)>;
+
 struct Trial {
     site_probe::Timing clock;
     swap_timing::Stats stats;
@@ -84,15 +86,19 @@ struct Trial {
     Measurement result;
     std::vector<int> modules;
 
-    Trial(const Case& c,char method) {
+    Trial(const Case& c,char method,const StepObserver& observe={},
+          const StepObserver& beforeRecovery={},Recovery::Choice* onPlan=nullptr) {
         const Config config{c.input.side,c.input.review};
         if (method!='A') clock.firstPair=[&,config,method](const auto& tasks,const auto& pos,const auto& sites) {
             decision.base={tasks,sites};
             return select(decision,pos,config,method);
         };
         Recovery recovery{true,1};
+        recovery.inspect=onPlan;
         cycle_probe::Hook hook=[&](const Router& r,const auto& agents,auto& assignment) {
+            if (beforeRecovery) beforeRecovery(clock.tick,agents,assignment);
             recovery.act(clock.tick,r,agents,assignment);
+            if (observe) observe(clock.tick,agents,assignment);
         };
         cycle_probe::Scope scope(&hook,nullptr);
         preview_score::Selector placer{'B',config.side,config.review};

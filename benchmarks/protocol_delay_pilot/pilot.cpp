@@ -356,10 +356,15 @@ void probeOwners(std::ostream& out, int groups, int pct, int seed, bool focus) {
 #include "swap_inputs.inc"
 #include "swap_trials.inc"
 #include "wave_trials.inc"
+#include "branch_trace.inc"
 }  // namespace
 
 int main(int argc, char** argv) {
     try {
+        if (argc==5 && std::string(argv[1])=="--branch-trace") {
+            branch_trace::run(argv[2],argv[3],argv[4]);
+            return 0;
+        }
         if (argc==3 && std::string(argv[1])=="--freeze-trace") {
             swap_inputs::freezeGroup(argv[2],"trace");
             return 0;
