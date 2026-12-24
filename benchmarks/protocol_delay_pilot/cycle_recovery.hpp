@@ -156,7 +156,7 @@ inline Plan single(const Router& r,const Group& group,bool hold) {
 
 // A bounded fallback only when every frozen route is unavailable.
 // Try clearing one downhill cell; no assumption about subsequent steps.
-inline Plan yield(const Router& r,const Group& group) {
+inline Plan yield(const Router& r,const Group& group,int requester=0) {
     const auto& pos=StallObserver::positions(r);
     const auto dirs={Point{0,-1},Point{0,1},Point{-1,0},Point{1,0}};
     auto clear=[&](int id,Point p) {
@@ -165,6 +165,7 @@ inline Plan yield(const Router& r,const Group& group) {
         return true;
     };
     for (int a:group.ids) for (auto d:dirs) {
+        if (requester && a!=requester) continue;
         const auto start=pos.at(a);
         const Point wanted{start.x+d.x,start.y+d.y};
         int cost=StallObserver::candidateCost(r,a,wanted);

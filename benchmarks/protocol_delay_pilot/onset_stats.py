@@ -54,7 +54,8 @@ def lock():
 def describe(rows, age, name):
     n = len(rows)
     long = sum(length>=10 for _,_,length in rows)
-    quick = sum(length<=age+2 for _,_,length in rows)
+    # 等满 age 拍后，length == age 时下一拍就动，age + 1 时下两拍的第二拍动。
+    quick = sum(length<=age+1 for _,_,length in rows)
     return dict(age=age,group=name,eligible=n,quick=quick,quick_pct=pct(quick,n),
                 next_step=sum(length==age for _,_,length in rows),
                 long=long,long_pct=pct(long,n),very_long=sum(length>=30 for _,_,length in rows),
