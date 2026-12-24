@@ -3,13 +3,14 @@ using preview_audit::Case;
 using preview_audit::Path;
 
 std::vector<Case> batch(const std::string& group) {
-    const bool slack=group=="slack";
+    const bool validation=group=="wait";
+    const bool slack=group=="slack" || validation;
     const bool fresh=group=="trace" || slack;
     const bool replicate=group=="replica" || fresh;
     const bool dense=group=="dense" || replicate, hard=group!="normal";
     require(dense || group=="normal" || group=="stress","unknown swap group");
     const auto sizes=dense?std::vector<int>{15,16}:std::vector<int>{9,12,15,25};
-    const int first=slack?18000:fresh?15000:replicate?12000:dense?8800:hard?7400:6500;
+    const int first=validation?21000:slack?18000:fresh?15000:replicate?12000:dense?8800:hard?7400:6500;
     const int layouts=slack?16:replicate?32:dense?16:8;
     const int draws=replicate && !fresh?8:4;
     std::vector<Case> cases;

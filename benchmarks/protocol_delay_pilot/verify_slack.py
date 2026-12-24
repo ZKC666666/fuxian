@@ -7,14 +7,14 @@ from check_impact import read
 from verify_swap import verify
 
 
-def verify_slack(root):
+def verify_slack(root, group_name="slack"):
     old=verify(ROOT/"swap_results")
     for group,folder in (("replica","wave_results"),("trace","trace_results")):
         for r in read(ROOT/folder/group/"inputs.csv"):
             assert old.setdefault(frozenset(ports(r).values()),r["layout"])==r["layout"]
     assert len(old)==960
     samples,sites,pairs,draws={},{},{},{}
-    for r in read(root/"slack"/"inputs.csv"):
+    for r in read(root/group_name/"inputs.csv"):
         k=key(r)
         layout,variant,level=k
         p=frozenset(ports(r).values())

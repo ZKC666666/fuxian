@@ -1,0 +1,5 @@
+group,cases,layouts,wirings,common,base,saved,pct,lo,hi,faster,same,slower,rescued,lost,both_timeout,adjacent,into_release,arrival,first_task_last,no_arrival_gain,first_earlier,first_later,input_earlier,other_input_agrees,input_later,output_later
+count>=4,128,24,32,128,14314,211,1.4741,-1.143,4.237,56,19,53,0,0,0,0,0,128,25,83,45,68,53,76,51,32
+count<4,128,24,32,128,14084,22,0.1562,-0.999,1.319,41,37,50,0,0,0,0,0,-72,25,86,42,51,41,68,49,22
+nearby>=2,125,25,32,125,14269,236,1.6539,-1.008,4.411,58,13,54,0,0,0,0,0,55,26,70,55,55,57,80,53,31
+nearby<2,131,26,33,131,14129,-3,-0.0212,-1.539,1.515,39,43,49,0,0,0,0,0,1,24,99,32,64,37,64,47,23

@@ -67,6 +67,20 @@ replace_checked(source "            if (!state.remaining.empty() && !(position =
   "            if (wait_probe::active) wait_probe::active->feedback(tasks_.at(command.droplet),position,state.stationary);
             if (!state.remaining.empty() && !(position == state.remaining.back())) state.remaining.clear();")
 set(source "#include \"wait_probe.hpp\"\n${source}")
+replace_checked(source "                           !cycle && detour.stationary == 0 &&"
+  "                           !cycle && (detour.stationary == 0 ||
+                             (!stalled && wait_probe::active && wait_probe::active->eligible(droplet)
+                               && allowed(target))) &&")
+replace_checked(source "    blocked_ = std::move(next);"
+  "    if (wait_probe::trace && wait_probe::active)
+        wait_probe::trace->mapChange(wait_probe::active->tick,width_,blocked_,next);
+    blocked_ = std::move(next);")
+replace_checked(source "    detour.stationary = 0;\n    if (!allowed(target)) return std::nullopt;"
+  "    if (immediate && detour.stationary>0) ++wait_probe::active->extra;
+    if (wait_probe::trace && decision_probe::current)
+        wait_probe::trace->checks.push_back({decision_probe::current->step,droplet,detour.stationary,cycle,immediate,allowed(target)});
+    detour.stationary = 0;
+    if (!allowed(target)) return std::nullopt;")
 replace_checked(source "${search_end}"
   "    if (used_pibt_ && usesDetours()) decision_probe::afterSearch(droplet, immediate, detour.remaining);
 ${search_end}")
@@ -285,6 +299,7 @@ set_property(SOURCE pilot.cpp APPEND PROPERTY OBJECT_DEPENDS
     "${CMAKE_CURRENT_SOURCE_DIR}/wave_trials.inc"
     "${CMAKE_CURRENT_SOURCE_DIR}/branch_trace.inc"
     "${CMAKE_CURRENT_SOURCE_DIR}/slack_trials.inc"
+    "${CMAKE_CURRENT_SOURCE_DIR}/wait_trials.inc"
     "${CMAKE_CURRENT_SOURCE_DIR}/wait_probe.hpp"
     "${CMAKE_CURRENT_SOURCE_DIR}/wave_profile.hpp"
     "${CMAKE_CURRENT_SOURCE_DIR}/swap_timing.hpp"
