@@ -166,6 +166,7 @@ Measurement measure(const Input& in, const YieldArm& method, Pause pause, Files&
         }
         auto* timing=site_probe::timer;
         if (timing) {
+            if (timing->routingSamples) delay_pilot::routingNs=-1;
             timing->tick=step;
             timing->previous=&previous;
             timing->live=&StallObserver::liveTasks(router);
@@ -175,6 +176,8 @@ Measurement measure(const Input& in, const YieldArm& method, Pause pause, Files&
         const auto report=loop.step();
         if (timing) {
             timing->cycles.push_back(site_probe::elapsed(startStep));
+            if (timing->routingSamples && delay_pilot::routingNs>=0)
+                timing->routingSamples->push_back(delay_pilot::routingNs);
             if (step==3) for (const auto& t:report.routing_tasks)
                 timing->firstWave.push_back(t.module_id);
         }

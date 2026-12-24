@@ -88,7 +88,9 @@ struct Trial {
 
     Trial(const Case& c,char method,const StepObserver& observe={},
           const StepObserver& beforeRecovery={},Recovery::Choice* onPlan=nullptr,
-          preview_audit::Options options={},const cycle_probe::Hook& examine={}) {
+          preview_audit::Options options={},const cycle_probe::Hook& examine={},
+          std::vector<long long>* routingSamples=nullptr) {
+        clock.routingSamples=routingSamples;
         const Config config{c.input.side,c.input.review};
         if (method!='A') clock.firstPair=[&,config,method](const auto& tasks,const auto& pos,const auto& sites) {
             decision.base={tasks,sites};

@@ -2,7 +2,7 @@ namespace swap_inputs {
 using preview_audit::Case;
 using preview_audit::Path;
 
-std::vector<Case> batch(const std::string& group) {
+std::vector<Case> batch(const std::string& group,int layoutOffset=0) {
     const bool validation=group=="wait" || group=="screen" || group=="look" || group=="unseen26";
     const bool slack=group=="slack" || validation;
     const bool intervention=group=="order";
@@ -15,7 +15,7 @@ std::vector<Case> batch(const std::string& group) {
     const int layouts=slack?16:replicate?32:dense?16:8;
     const int draws=replicate && !fresh?8:4;
     std::vector<Case> cases;
-    for (int n:sizes) for (int block=first; block<first+layouts; block+=8)
+    for (int n:sizes) for (int block=first+layoutOffset; block<first+layoutOffset+layouts; block+=8)
         for (auto in:priority_trials::unseen(n,block)) {
             if (in.variant!="draw0") continue;
             const int index=std::stoi(in.name.substr(in.name.find('_')+1));

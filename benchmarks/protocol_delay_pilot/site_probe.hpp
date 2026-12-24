@@ -22,6 +22,7 @@ struct Timing {
     WaveChoice firstPair;
     long long choiceNs=0;
     std::vector<long long> cycles,placement;
+    std::vector<long long>* routingSamples=nullptr;
     std::vector<int> firstWave;
     const DropletPositions* previous=nullptr;
     const std::map<int,RoutingTask>* live=nullptr;

@@ -94,8 +94,7 @@ struct Recorder {
                  + (StallObserver::searchResult(r,a.id)+1)*100+c.blocker+1);
     }
 
-    cycle_probe::Hook observe() {
-        return [this](const Router& r,const auto& agents,const auto& assignment) {
+    void snapshot(const Router& r,const std::vector<PibtAgent>& agents,const PibtAssignment& assignment) {
             const auto& previous=StallObserver::previous(r);
             std::array<int,65> order{};
             for(size_t i=0;i<agents.size();++i) order.at(agents[i].droplet)=int(i+1);
@@ -114,6 +113,11 @@ struct Recorder {
                 }
                 b.still=still.at(id);
             }
+    }
+
+    cycle_probe::Hook observe() {
+        return [this](const Router& r,const auto& agents,const auto& assignment) {
+            snapshot(r,agents,assignment);
             for(const auto& b:frame) if(b.cost) {
                 const bool wait=b.next==b.now;
                 tokens[b.id].push_back(wait?diagnostic(r,b):flags(r,b));
