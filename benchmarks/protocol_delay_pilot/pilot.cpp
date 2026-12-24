@@ -365,6 +365,10 @@ int main(int argc, char** argv) {
             branch_trace::run(argv[2],argv[3],argv[4]);
             return 0;
         }
+        if (argc==3 && std::string(argv[1])=="--freeze-slack") {
+            swap_inputs::freezeGroup(argv[2],"slack");
+            return 0;
+        }
         if (argc==3 && std::string(argv[1])=="--freeze-trace") {
             swap_inputs::freezeGroup(argv[2],"trace");
             return 0;
