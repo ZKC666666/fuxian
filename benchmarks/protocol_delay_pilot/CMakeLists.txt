@@ -59,6 +59,14 @@ set(search_end "    if (detour.remaining.empty()) return std::nullopt;")
 replace_checked(source "void Router::environmentChanged() {"
   "void Router::environmentChanged() {
     decision_probe::recordClear(detours_);")
+replace_checked(source "    decision_probe::recordClear(detours_);\n    detours_.clear();"
+  "    decision_probe::recordClear(detours_);
+    if (wait_probe::active) wait_probe::active->update(detours_,tasks_,positions_);
+    else detours_.clear();")
+replace_checked(source "            if (!state.remaining.empty() && !(position == state.remaining.back())) state.remaining.clear();"
+  "            if (wait_probe::active) wait_probe::active->feedback(tasks_.at(command.droplet),position,state.stationary);
+            if (!state.remaining.empty() && !(position == state.remaining.back())) state.remaining.clear();")
+set(source "#include \"wait_probe.hpp\"\n${source}")
 replace_checked(source "${search_end}"
   "    if (used_pibt_ && usesDetours()) decision_probe::afterSearch(droplet, immediate, detour.remaining);
 ${search_end}")
@@ -276,6 +284,8 @@ set_property(SOURCE pilot.cpp APPEND PROPERTY OBJECT_DEPENDS
     "${CMAKE_CURRENT_SOURCE_DIR}/swap_trials.inc"
     "${CMAKE_CURRENT_SOURCE_DIR}/wave_trials.inc"
     "${CMAKE_CURRENT_SOURCE_DIR}/branch_trace.inc"
+    "${CMAKE_CURRENT_SOURCE_DIR}/slack_trials.inc"
+    "${CMAKE_CURRENT_SOURCE_DIR}/wait_probe.hpp"
     "${CMAKE_CURRENT_SOURCE_DIR}/wave_profile.hpp"
     "${CMAKE_CURRENT_SOURCE_DIR}/swap_timing.hpp"
     "${CMAKE_CURRENT_SOURCE_DIR}/progress_detector.hpp"

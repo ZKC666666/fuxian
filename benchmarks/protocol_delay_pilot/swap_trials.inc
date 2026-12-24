@@ -87,7 +87,8 @@ struct Trial {
     std::vector<int> modules;
 
     Trial(const Case& c,char method,const StepObserver& observe={},
-          const StepObserver& beforeRecovery={},Recovery::Choice* onPlan=nullptr) {
+          const StepObserver& beforeRecovery={},Recovery::Choice* onPlan=nullptr,
+          preview_audit::Options options={}) {
         const Config config{c.input.side,c.input.review};
         if (method!='A') clock.firstPair=[&,config,method](const auto& tasks,const auto& pos,const auto& sites) {
             decision.base={tasks,sites};
@@ -106,7 +107,7 @@ struct Trial {
             ~Reset() {swap_timing::active=nullptr;}
         } reset;
         swap_timing::active=&stats;
-        result=preview_audit::simulate(c.input,placer,clock);
+        result=preview_audit::simulate(c.input,placer,clock,options);
         clock.firstPair={};
         clock.currentDag=nullptr;
         require(clock.firstWave.size()==2*c.input.count,"missing initial placement");

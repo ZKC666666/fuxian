@@ -1,0 +1,6 @@
+group,total,slack,intercepted,arrival_delta,faster,same,slower,exact,minimum,maximum
+min,64,0.0,5.0,-6.0,31,14,19,2,-41,30
+slack0,64,0.0,5.0,-6.0,31,14,19,2,-41,30
+middle,64,37.0,5.0,2.5,23,18,23,18,-28,50
+slack5plus,128,55.5,5.0,4.0,41,40,47,40,-46,50
+max,64,65.0,5.0,5.0,18,22,24,22,-46,46

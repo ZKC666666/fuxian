@@ -5,7 +5,7 @@
 
 namespace task_priority {
 using namespace dmf;
-enum class Mode { Base, Distance, Stage, Fixed, Prior, Known, Chain };
+enum class Mode { Base, Distance, Stage, Fixed, Prior, Known, Chain, Wait, Slack };
 
 // The review protocol assigns new numeric ids in completion order. Match the
 // producing operation and its output slot instead of reusing those numbers.
@@ -58,10 +58,12 @@ struct Trial {
     std::ostream* trace=nullptr;
     std::function<void(int,std::vector<int>&,const Router&)> adjust;
     std::function<void(int,const std::vector<int>&,const Router&)> observe;
+    const std::vector<int>* baseSlack=nullptr;
 
     conflict::OrderHook bind(bool review,int edge,const Router& router,const DropletPositions& pos,
                              const DynamicDag& dag,const UpperLayer& upper,const impact::Timeline& log) {
-        if ((known!=nullptr)!=(mode==Mode::Known) || (chain!=nullptr)!=(mode==Mode::Chain) ||
+        if ((baseSlack!=nullptr)!=(mode==Mode::Slack) ||
+            (known!=nullptr)!=(mode==Mode::Known) || (chain!=nullptr)!=(mode==Mode::Chain) ||
             (record && mode!=Mode::Base)) throw std::logic_error("invalid information boundary");
         return [&,this,review,edge](std::vector<int>& order) {
             ++calls;
@@ -69,7 +71,14 @@ struct Trial {
                 const auto& tasks=StallObserver::liveTasks(router);
                 const auto original=order;
                 std::map<int,long long> score;
-                if (mode==Mode::Chain) {
+                if (mode==Mode::Wait) {
+                    for (int d:order) {
+                        const auto it=log.routes.find(d);
+                        score[d]=it==log.routes.end()?0:it->second.idle;
+                    }
+                } else if (mode==Mode::Slack) {
+                    for (int d:order) score[d]=-baseSlack->at(d);
+                } else if (mode==Mode::Chain) {
                     for (int d:order) {
                         const int baseId=chain->ids.at(identity(d,log,dag));
                         score[d]=chain->critical.count(baseId);

@@ -76,8 +76,13 @@ void stalls(const Path& dir,const std::vector<Case>& batch) {
     require(summary.good() && routes.good() && pulses.good(),"trace write failed");
 }
 
+struct Options {
+    task_priority::Trial* ranking=nullptr;
+    Pause pause{};
+};
+
 template<class Policy>
-Measurement simulate(const Input& input,Policy& policy,Timing& timing) {
+Measurement simulate(const Input& input,Policy& policy,Timing& timing,Options options={}) {
     Files none;
     site_probe::Probe probe;
     probe.online=std::ref(policy);
@@ -86,7 +91,8 @@ Measurement simulate(const Input& input,Policy& policy,Timing& timing) {
         ~Guard() {site_probe::timer=nullptr;}
     } guard;
     site_probe::timer=&timing;
-    return measure(input,hybrid_trials::arms.back(),{},none);
+    return measure(input,hybrid_trials::arms.back(),options.pause,none,
+                   nullptr,nullptr,nullptr,nullptr,nullptr,nullptr,options.ranking);
 }
 
 void timing(const Path& dir,const std::vector<Case>& batch) {

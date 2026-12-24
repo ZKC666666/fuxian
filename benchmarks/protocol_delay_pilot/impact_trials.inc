@@ -154,6 +154,7 @@ Measurement measure(const Input& in, const YieldArm& method, Pause pause, Files&
     });
     for (int step=1; step<=500; ++step) {
         if (decision_probe::current) decision_probe::current->step=step;
+        if (wait_probe::active) wait_probe::active->tick=step;
         if (cycle_probe::audit) cycle_probe::audit->tick=step;
         if (ranking) ranking->step=step;
         if (step==in.handoff+1) StallObserver::activate(router,method.mode,method.order);

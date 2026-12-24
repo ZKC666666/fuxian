@@ -1,0 +1,6 @@
+group,kind,total,median,zero,lt5,ge5
+original,input,5548,38.0,183,291,5257
+original,task,2774,29.0,182,283,2491
+flipped,input,86548,38.0,2855,4508,82040
+flipped,task,43274,29.0,2842,4376,38898
+reversal_fast,task,87,3,38,48,39
