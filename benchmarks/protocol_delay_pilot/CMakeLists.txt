@@ -49,6 +49,12 @@ function(replace_checked name anchor replacement)
   string(REPLACE "${anchor}" "${replacement}" result "${${name}}")
   set(${name} "${result}" PARENT_SCOPE)
 endfunction()
+# 仅对构建目录下的副本插入计时。未请求细分时，不读取额外的时钟。
+function(wave_scope name anchor part)
+  replace_checked(${name} "${anchor}"
+    "${anchor}\n    wave_profile::Span wave_${part}(wave_profile::${part});")
+  set(${name} "${${name}}" PARENT_SCOPE)
+endfunction()
 set(search_end "    if (detour.remaining.empty()) return std::nullopt;")
 replace_checked(source "${search_end}"
   "    if (used_pibt_ && usesDetours()) decision_probe::afterSearch(droplet, immediate, detour.remaining);
@@ -72,7 +78,18 @@ replace_checked(source "        auto updated = field_updater_.wait(key, field_sn
 replace_checked(source "    const auto allowed = [&](Point p) {"
   "    swap_timing::Timer bfsTimer(&swap_timing::Stats::bfs_ns);
     const auto allowed = [&](Point p) {")
-file(WRITE "${CMAKE_CURRENT_BINARY_DIR}/router.cpp" "#include \"swap_timing.hpp\"\n#include \"retry_choice.hpp\"\n#include \"decision_probe.hpp\"\n#include \"cycle_probe.hpp\"\n${source}")
+wave_scope(source "Router::addTasks(const std::vector<RoutingTask>& tasks) {" dispatch)
+wave_scope(source "void Router::prepareUpcomingCrossings() {" crossing)
+wave_scope(source "    const std::vector<unsigned char>& blocked) const {" components)
+wave_scope(source "Router::planStep(RouteDecisionTrace* trace) {" plan)
+wave_scope(source "Router::fieldFor(Point target, int allowed_module) {" field)
+wave_scope(source "    const std::vector<MoveFeedback>& feedback) {" feedback)
+replace_checked(source "        swap_timing::Timer waitTimer"
+  "        wave_profile::Span wave_wait(wave_profile::wait);
+        swap_timing::Timer waitTimer")
+replace_checked(source "        waitTimer.stop();" "        waitTimer.stop();
+        wave_wait.stop();")
+file(WRITE "${CMAKE_CURRENT_BINARY_DIR}/router.cpp" "#include \"wave_profile.hpp\"\n#include \"swap_timing.hpp\"\n#include \"retry_choice.hpp\"\n#include \"decision_probe.hpp\"\n#include \"cycle_probe.hpp\"\n${source}")
 set(transfer "${snapshot}/src/priority_transfer.cpp")
 set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS "${transfer}")
 file(READ "${transfer}" transfer_source)
@@ -118,7 +135,14 @@ replace_checked(loop_source "report.routing_microseconds = elapsedMicroseconds(r
   "delay_pilot::routingNs = std::chrono::duration_cast<std::chrono::nanoseconds>(Clock::now() - routing_start).count();
             report.routing_microseconds = delay_pilot::routingNs / 1000;
             if (StallObserver::current) StallObserver::current->observe(router_, report.step);")
-file(WRITE "${CMAKE_CURRENT_BINARY_DIR}/execution_loop.cpp" "#include \"owner_probe.hpp\"\n#include \"stall_observer.hpp\"\n${loop_source}")
+replace_checked(loop_source "    report.step = ++step_count_;"
+  "    report.step = ++step_count_;
+    wave_profile::Step wave_step(report.step);")
+wave_scope(loop_source "void ExecutionLoop::updateBlockages(StepReport& report) {" obstacles)
+replace_checked(loop_source "    report.async_field_swaps ="
+  "    if (wave_profile::active) wave_profile::active->newFields = report.new_cost_fields;
+    report.async_field_swaps =")
+file(WRITE "${CMAKE_CURRENT_BINARY_DIR}/execution_loop.cpp" "#include \"wave_profile.hpp\"\n#include \"owner_probe.hpp\"\n#include \"stall_observer.hpp\"\n${loop_source}")
 get_target_property(core_sources dmf_core SOURCES)
 set(pibt_router "${snapshot}/src/pibt_router.cpp")
 set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS "${pibt_router}")
@@ -141,7 +165,14 @@ replace_checked(pibt_source "    if (usesInheritance()) rememberClearance(assign
         swap_timing::Timer clearanceTimer(&swap_timing::Stats::pibt_ns);
         rememberClearance(assigned,agents);
     }")
-file(WRITE "${CMAKE_CURRENT_BINARY_DIR}/pibt_router.cpp" "#include \"swap_timing.hpp\"\n#include \"cycle_probe.hpp\"\n#include \"conflict_hook.hpp\"\n${pibt_source}")
+wave_scope(pibt_source "void Router::planPibt(const Occupancy& occupied, RouteDecisionTrace* trace) {" candidates)
+replace_checked(pibt_source "    swap_timing::Timer assignmentTimer"
+  "    wave_candidates.stop();
+    wave_profile::Span wave_assignment(wave_profile::assignment);
+    swap_timing::Timer assignmentTimer")
+replace_checked(pibt_source "    assignmentTimer.stop();" "    assignmentTimer.stop();
+    wave_assignment.stop();")
+file(WRITE "${CMAKE_CURRENT_BINARY_DIR}/pibt_router.cpp" "#include \"wave_profile.hpp\"\n#include \"swap_timing.hpp\"\n#include \"cycle_probe.hpp\"\n#include \"conflict_hook.hpp\"\n${pibt_source}")
 # Record candidates after the archived availability checks. No replica of
 # the legality filter is used to decide where an operation can be moved.
 foreach(unit placement upper_layer)
@@ -240,6 +271,8 @@ set_property(SOURCE pilot.cpp APPEND PROPERTY OBJECT_DEPENDS
     "${CMAKE_CURRENT_SOURCE_DIR}/swap_inputs.inc"
     "${CMAKE_CURRENT_SOURCE_DIR}/swap_policy.hpp"
     "${CMAKE_CURRENT_SOURCE_DIR}/swap_trials.inc"
+    "${CMAKE_CURRENT_SOURCE_DIR}/wave_trials.inc"
+    "${CMAKE_CURRENT_SOURCE_DIR}/wave_profile.hpp"
     "${CMAKE_CURRENT_SOURCE_DIR}/swap_timing.hpp"
     "${CMAKE_CURRENT_SOURCE_DIR}/progress_detector.hpp"
     "${CMAKE_CURRENT_SOURCE_DIR}/detour_prediction.hpp"

@@ -19,6 +19,7 @@
 #include "detour_prediction.hpp"
 #include "progress_detector.hpp"
 #include "swap_policy.hpp"
+#include "wave_profile.hpp"
 #include "blockage_probe.hpp"
 #include "dependency_snapshot.hpp"
 #include "decision_probe.hpp"
@@ -354,10 +355,19 @@ void probeOwners(std::ostream& out, int groups, int pct, int seed, bool focus) {
 #include "long_cycle_trials.inc"
 #include "swap_inputs.inc"
 #include "swap_trials.inc"
+#include "wave_trials.inc"
 }  // namespace
 
 int main(int argc, char** argv) {
     try {
+        if (argc==6 && std::string(argv[1])=="--wave-example") {
+            wave_trials::example(argv[2],argv[3],argv[4],std::stoi(argv[5]));
+            return 0;
+        }
+        if (argc==5 && std::string(argv[1])=="--wave-study") {
+            wave_trials::run(argv[2],argv[3],argv[4]);
+            return 0;
+        }
         if (argc==3 && std::string(argv[1])=="--freeze-wave") {
             swap_inputs::freezeGroup(argv[2],"replica");
             return 0;
