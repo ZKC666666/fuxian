@@ -358,6 +358,10 @@ void probeOwners(std::ostream& out, int groups, int pct, int seed, bool focus) {
 
 int main(int argc, char** argv) {
     try {
+        if (argc==3 && std::string(argv[1])=="--freeze-wave") {
+            swap_inputs::freezeGroup(argv[2],"replica");
+            return 0;
+        }
         if (argc==3 && std::string(argv[1])=="--freeze-swap") {
             swap_inputs::freeze(argv[2]);
             return 0;

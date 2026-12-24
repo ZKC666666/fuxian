@@ -5,12 +5,17 @@ from check_impact import read
 from check_site_replay import ROOT, ports, key
 
 
-def verify(root):
+def historical_layouts():
     paths = [ROOT/"preview_results"/"inputs.csv",ROOT/"cycle_results"/"fresh"/"inputs.csv"]
     for folder in ("choice_results","prediction_results"):
         paths.extend((ROOT/folder).glob("*/inputs.csv"))
     history = {frozenset(ports(r).values()):r["layout"] for path in paths for r in read(path)}
     assert len(history)==736
+    return history
+
+
+def verify(root):
+    history=historical_layouts()
     layouts, wiring, outcomes = {},{},{}
     overlap = set()
     for g,count in (("normal",384),("stress",256),("dense",256)):
@@ -31,6 +36,7 @@ def verify(root):
     assert len(layouts)==96 and len(history)==832
     assert len(set(wiring.values()))==len(wiring)==224 and len(outcomes)==384
     print("96 new layouts, 224 distinct wirings, 896 inputs")
+    return history
 
 
 if __name__=="__main__":

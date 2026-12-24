@@ -3,19 +3,22 @@ using preview_audit::Case;
 using preview_audit::Path;
 
 std::vector<Case> batch(const std::string& group) {
-    const bool dense=group=="dense", hard=group!="normal";
+    const bool replicate=group=="replica";
+    const bool dense=group=="dense" || replicate, hard=group!="normal";
     require(dense || group=="normal" || group=="stress","unknown swap group");
     const auto sizes=dense?std::vector<int>{15,16}:std::vector<int>{9,12,15,25};
-    const int first=dense?8800:hard?7400:6500;
+    const int first=replicate?12000:dense?8800:hard?7400:6500;
+    const int layouts=replicate?32:dense?16:8;
+    const int draws=replicate?8:4;
     std::vector<Case> cases;
-    for (int n:sizes) for (int block=first; block<first+(dense?16:8); block+=8)
+    for (int n:sizes) for (int block=first; block<first+layouts; block+=8)
         for (auto in:priority_trials::unseen(n,block)) {
             if (in.variant!="draw0") continue;
             const int index=std::stoi(in.name.substr(in.name.find('_')+1));
             if (dense) detour_trials::compact(in,index);
             std::mt19937 rng(17000000+100*n+index);
             std::bernoulli_distribution good(in.review?0.9:0.7);
-            for (int draw=0;draw<4;++draw) {
+            for (int draw=0;draw<draws;++draw) {
                 in.variant="draw"+std::to_string(draw);
                 in.outcomes.clear();
                 for (int j=0;j<n;++j) in.outcomes+=good(rng)?(in.review?'P':'O'):(in.review?'F':'W');
@@ -34,16 +37,18 @@ std::vector<Case> batch(const std::string& group) {
                 cases.push_back({random,"random"});
             }
         }
-    require(cases.size()==(hard?256:384),"incorrect number of swap cases");
+    require(cases.size()==(replicate?1024:hard?256:384),"incorrect number of swap cases");
     return cases;
 }
 
+void freezeGroup(const Path& root,const std::string& g) {
+    std::filesystem::create_directories(root/g);
+    std::ofstream out(root/g/"inputs.csv");
+    out<<detour_trials::manifest(batch(g));
+    require(out.good(),"swap input write");
+}
+
 void freeze(const Path& root) {
-    for (const std::string g:{"normal","stress","dense"}) {
-        std::filesystem::create_directories(root/g);
-        std::ofstream out(root/g/"inputs.csv");
-        out<<detour_trials::manifest(batch(g));
-        require(out.good(),"swap input write");
-    }
+    for (const std::string g:{"normal","stress","dense"}) freezeGroup(root,g);
 }
 } // namespace swap_inputs
