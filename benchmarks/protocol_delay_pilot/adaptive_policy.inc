@@ -26,6 +26,26 @@ struct Requests {
     int tries=0, started=0, steps=0, changed=0;
 };
 
+struct Missed {
+    int due=0, task=0, blocker=0;
+    bool valid(int now,int operation,const Wait& w) const {
+        return due>0 && now>due && now<=due+3 && w.tick+1==now &&
+               task==operation && w.task==operation && w.age==4+now-due &&
+               blocker>0 && w.same==blocker;
+    }
+};
+
+struct Rechecks {
+    int failed=0, reselected=0, replaced=0;
+    int queued=0, valid=0, chosen=0, started=0;
+    std::array<Missed,65> pending{};
+    int size=0;
+    void clear() {
+        if(size) pending.fill({});
+        size=0;
+    }
+};
+
 struct Policy {
     char arm;
     std::array<Wait,65> waits{};
@@ -33,6 +53,23 @@ struct Policy {
     Requests single,pair;
     std::optional<onset_trials::Attempt> active;
     int last=0, lastRequest=0;
+    // The original C/E policies leave both switches off.
+    bool reselect=false, defer=false;
+    Rechecks checks;
+
+    void collect(int tick,const Router& r,const Agents& agents,const PibtAssignment& assigned) {
+        for(size_t i=0;i<agents.size();++i) {
+            const auto& a=agents[i];
+            const auto& w=waits.at(a.droplet);
+            if(w.age!=4 || !(a.current==assigned.destinations[i])) continue;
+            if(active->plan.operations.count(a.droplet)) continue;
+            int op=StallObserver::liveTasks(r).at(a.droplet).operation;
+            if(w.action(arm,tick,op)!='J') continue;
+            checks.pending.at(a.droplet)={tick,op,w.same};
+            ++checks.size;
+            ++checks.queued;
+        }
+    }
 
     // Use the final assignment of this tick only when updating history for the next tick.
     void remember(int tick,const Router& r,const Agents& agents,const PibtAssignment& assigned) {
@@ -62,17 +99,24 @@ struct Policy {
     void start(int tick,const Router& r,const Agents& agents,PibtAssignment& assigned) {
         int id=0;
         char action=0;
+        bool delayed=false;
         for(size_t i=0;i<agents.size();++i) {
             const auto& a=agents[i];
             if(!(a.current==assigned.destinations[i])) continue;
             const auto& w=waits.at(a.droplet);
-            const char choice=w.action(arm,tick,StallObserver::liveTasks(r).at(a.droplet).operation);
+            const int op=StallObserver::liveTasks(r).at(a.droplet).operation;
+            const bool pending=checks.size && checks.pending.at(a.droplet).valid(tick,op,w);
+            if(pending) ++checks.valid;
+            const char choice=pending?'J':w.action(arm,tick,op);
             if(choice && (!id || w.age>waits[id].age || (w.age==waits[id].age && a.droplet<id))) {
                 id=a.droplet;
                 action=choice;
+                delayed=pending;
             }
         }
+        checks.clear();
         if(!id) return;
+        if(delayed) ++checks.chosen;
         lastRequest=id;
         auto& count=action=='S'?single:pair;
         ++count.tries;
@@ -85,12 +129,16 @@ struct Policy {
             return;
         }
         ++count.started;
+        if(delayed) ++checks.started;
         ++count.steps;
         count.changed+=active->change;
     }
 
     void act(int tick,const Router& r,const Agents& agents,PibtAssignment& assigned) {
-        if(last+1!=tick) active.reset();
+        if(last+1!=tick) {
+            active.reset();
+            checks.clear();
+        }
         last=tick;
         if(active) {
             auto& count=active->method=='S'?single:pair;
@@ -98,7 +146,19 @@ struct Policy {
             if(active->advance(r,agents,assigned)) {
                 ++count.steps;
                 count.changed+=active->change-previous;
-            } else active.reset();
+                if(defer) collect(tick,r,agents,assigned);
+            } else {
+                // Plan::apply commits only on success. The provisional moves
+                // are intact, and wait history still ends on the previous tick.
+                active.reset();
+                ++checks.failed;
+                if(reselect) {
+                    int tried=single.tries+pair.tries;
+                    start(tick,r,agents,assigned);
+                    checks.reselected+=single.tries+pair.tries-tried;
+                    checks.replaced+=active.has_value();
+                }
+            }
         } else start(tick,r,agents,assigned);
         if(active && (active->applied==4 || active->plan.path.empty())) active.reset();
         remember(tick,r,agents,assigned);

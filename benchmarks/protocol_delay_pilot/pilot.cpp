@@ -370,10 +370,15 @@ void probeOwners(std::ostream& out, int groups, int pct, int seed, bool focus) {
 #include "adaptive_policy.inc"
 #include "adaptive_trials.inc"
 #include "yield_trace.inc"
+#include "recheck_trials.inc"
 }  // namespace
 
 int main(int argc, char** argv) {
     try {
+        if (argc==4 && std::string(argv[1])=="--recheck") {
+            recheck_trials::run(argv[2],argv[3]);
+            return 0;
+        }
         if (argc==3 && std::string(argv[1])=="--yield-trace") {
             yield_trace::run(argv[2]);
             return 0;

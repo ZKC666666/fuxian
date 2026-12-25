@@ -309,6 +309,7 @@ set_property(SOURCE pilot.cpp APPEND PROPERTY OBJECT_DEPENDS
     "${CMAKE_CURRENT_SOURCE_DIR}/onset_trials.inc"
     "${CMAKE_CURRENT_SOURCE_DIR}/adaptive_trials.inc"
     "${CMAKE_CURRENT_SOURCE_DIR}/yield_trace.inc"
+    "${CMAKE_CURRENT_SOURCE_DIR}/recheck_trials.inc"
     "${CMAKE_CURRENT_SOURCE_DIR}/adaptive_policy.inc"
     "${CMAKE_CURRENT_SOURCE_DIR}/wait_probe.hpp"
     "${CMAKE_CURRENT_SOURCE_DIR}/wave_profile.hpp"
