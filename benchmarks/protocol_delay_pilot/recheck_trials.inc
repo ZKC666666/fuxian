@@ -61,8 +61,64 @@ void measure(const Case& c,int index,std::ostream& runs,std::ostream& timing,std
     }
 }
 
+bool regressionCase(const Case& c) {
+    return c.level=="random" && (c.input.name=="new16_41005" ||
+        (c.input.name=="new16_41001" && (c.input.variant=="draw8" || c.input.variant=="draw11")));
+}
+
+// Diagnostic replays are kept out of the performance sample.
+void inspect(const Path& root) {
+    delay_pilot::timelineEnabled=true;
+    std::ofstream events(root/"rechecks.csv"),replay(root/"replay.csv");
+    events<<"layout,variant,level,arm,tick,owner,id,age,action,delayed,failed,started,changed\n";
+    replay<<"layout,variant,level,arm,finish,moves,waits,peak\n";
+    for(bool old:{true,false}) {
+        auto batch=old?inputs(41000):fresh();
+        wave_trials::checkInputs(old?root.parent_path()/"adaptive_results":root,batch);
+        std::ifstream selected(root/"inspect.txt");
+        std::set<int> sites;
+        int index;
+        while(selected>>index) sites.insert(index);
+        require(selected.eof(),"missing inspection list");
+        for(int i=0;i<int(batch.size());++i) {
+            const auto& c=batch[i];
+            if(!old && !sites.count(i)) continue;
+            for(char arm:std::string("EFG")) {
+                Policy p{'E'};
+                p.reselect=arm!='E';
+                p.defer=arm=='G';
+                cycle_probe::Hook hook=[&](const Router& r,const Agents& agents,PibtAssignment& assigned) {
+                    const int tick=site_probe::timer->tick;
+                    const int owner=p.active?p.active->site.id:0;
+                    const auto prev=p.checks;
+                    const auto w=p.waits;
+                    const auto before=assigned.destinations;
+                    const int starts=p.single.started+p.pair.started;
+                    p.act(tick,r,agents,assigned);
+                    const bool failed=p.checks.failed>prev.failed;
+                    const bool delayed=p.checks.chosen>prev.chosen;
+                    if(!delayed && p.checks.reselected==prev.reselected) return;
+                    const int id=p.lastRequest;
+                    const int op=StallObserver::liveTasks(r).at(id).operation;
+                    const char action=delayed?'J':w[id].action('E',tick,op);
+                    require(action && (delayed?prev.pending[id].valid(tick,op,w[id]):failed),"invalid replay");
+                    events<<c.prefix(arm)<<tick<<','<<owner<<','<<id<<','<<w[id].age<<','<<action
+                          <<','<<delayed<<','<<failed<<','<<(p.single.started+p.pair.started>starts)
+                          <<','<<(assigned.destinations!=before)<<'\n';
+                };
+                const onset_trials::Trial t(c,'B',{},{},nullptr,{},hook);
+                Delays d(t);
+                replay<<c.prefix(arm)<<std::max(0,t.result.log.finish)<<','<<d.moves<<','<<d.waits<<','<<d.peak<<'\n';
+            }
+        }
+    }
+    require(bool(events.flush()) && bool(replay.flush()),"inspection failed");
+    delay_pilot::timelineEnabled=false;
+}
+
 void run(const Path& root,const std::string& mode) {
     testRequests();
+    if(mode=="inspect") return inspect(root);
     const bool old=mode=="regress";
     require(old || mode=="freeze" || mode=="run","unknown recheck mode");
     auto batch=old?inputs(41000):fresh();
@@ -87,9 +143,7 @@ void run(const Path& root,const std::string& mode) {
     if(!old) measure(inputs(41000).front(),0,discard,discard,discard);
     int count=0;
     for(const auto& c:batch) {
-        if(old && !(c.level=="random" && (c.input.name=="new16_41005" ||
-                    (c.input.name=="new16_41001" && (c.input.variant=="draw8" || c.input.variant=="draw11")))))
-            continue;
+        if(old && !regressionCase(c)) continue;
         measure(c,count,runs,timing,stalls);
         if(++count%256==0) std::cout<<count<<" cases"<<std::endl;
     }
