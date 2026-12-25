@@ -24,6 +24,7 @@
 #include "blockage_probe.hpp"
 #include "dependency_snapshot.hpp"
 #include "decision_probe.hpp"
+#include <memory>
 #include <iomanip>
 
 #include <algorithm>
@@ -368,10 +369,15 @@ void probeOwners(std::ostream& out, int groups, int pct, int seed, bool focus) {
 #include "onset_trials.inc"
 #include "adaptive_policy.inc"
 #include "adaptive_trials.inc"
+#include "yield_trace.inc"
 }  // namespace
 
 int main(int argc, char** argv) {
     try {
+        if (argc==3 && std::string(argv[1])=="--yield-trace") {
+            yield_trace::run(argv[2]);
+            return 0;
+        }
         if (argc==4 && std::string(argv[1])=="--adaptive") {
             adaptive_trials::run(argv[2],argv[3]);
             return 0;

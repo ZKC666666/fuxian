@@ -1,0 +1,3 @@
+cohort,count,layouts,gain,initial,later,pair,mix_extra,detect_extra,terminal_extra,slack,actions,same,neutral,opposite,switch,other,active,reserved
+fast,183,20,20.415,6.377,14.038,28.749,0,0,-0.847,7.486,4,93,63,27,124,82,8,21
+slow,118,16,-18.771,-7.551,-11.22,24.271,0,0,-0.424,5.076,4.771,86,16,16,65,11,23,18

@@ -4,7 +4,7 @@ from adaptive_inputs import ROOT, OUT
 from adaptive_stats import verified, key
 from check_impact import read, write
 
-DEST = ROOT / "yield_results"
+DEST = ROOT / "yield_trace_results"
 
 
 def select():

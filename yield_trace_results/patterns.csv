@@ -1,0 +1,4 @@
+group,count,within,r_ready,r_last,r_arrival,r_join,other,first_other,spacing,active,reserved,hops,linked_last,multiple,helper_later,earlier_outside
+faster,206,169,101,164,163,184,146,206,205,4,17,96,16,61,62,112
+slower,158,144,95,138,39,34,109,158,158,12,8,110,28,55,115,28
+middle,931,807,459,723,267,250,685,791,780,20,15,530,78,186,462,184
